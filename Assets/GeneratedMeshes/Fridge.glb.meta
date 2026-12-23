@@ -1,0 +1,144 @@
+- !<AssetImportMetadata/e200815d-7da3-4b62-9982-0631304b1d64>
+  ImportedAssetIds:
+    .hidden/DoorSealGrey: !<reference> 0e3779dd-63a0-42f1-958a-32be182e10a4
+    26ba073d67b9d0dd: !<reference> 98907b44-f9fa-4cf7-b0d3-3a5616e3e0e1
+    41abe9545097b671: !<reference> 83329ac2-199b-4a78-8ddd-d5df862a3aa6
+    657c264db4d38ac9: !<reference> 9792f2cb-ed6d-4325-ac10-c406528e3d58
+    826e2cd613302310: !<reference> d68d6be4-c047-450c-870f-f80fc3b068ef
+    88ab437fd121cc69: !<reference> 9c7981e3-85e6-4abc-b259-349cd1122e1a
+    90d8ef882f2db356: !<reference> 304fde90-5cdc-4e1a-aba8-c3c0fe9f22ed
+    90dda5ad4cc99842: !<reference> 8aa3a2b0-aa28-4b2d-8d6e-046bc47ea85c
+    Materials/DoorSealGrey: !<reference> 499f372d-2e3c-40df-8bdd-c745226c2dff
+    Materials/DoorSealGrey|DoorSealGrey|GraphPassInfo: !<reference> 60b3382f-27b1-4b14-afbc-8dc7fa3cee65
+    Materials/FridgeDoorSteel: !<reference> e500f6e5-e653-473c-8c0b-a6d7f6f812e5
+    Materials/FridgeDoorSteel|FridgeDoorSteel|GraphPassInfo: !<reference> 98a0e52a-4919-4d3c-882d-214398dd488b
+    Materials/FridgeSideSteel: !<reference> 13939da6-a258-4db5-8c2e-78ddb1d5833b
+    Materials/FridgeSideSteel|FridgeSideSteel|GraphPassInfo: !<reference> 7f9f7cdb-1b96-445b-9cf8-ff88a89c93be
+    Materials/GrillePanel: !<reference> 2ffdc33d-c3bd-45c5-925d-54037454d770
+    Materials/GrillePanel|GrillePanel|GraphPassInfo: !<reference> d640d802-9e08-40a5-9b59-0af8cc5d8639
+    Materials/GrilleSlot: !<reference> 77c59f0c-70db-4691-b530-be94f964f4ed
+    Materials/GrilleSlot|GrilleSlot|GraphPassInfo: !<reference> 260b62d2-5c5b-4cbc-a5bc-0738b74d8264
+    Meshes/Fridge: !<reference> 5c4c2818-0ca6-4dc5-9a25-37a01f0fbbb5
+    Meshes/Fridge1: !<reference> 03378ec1-94c4-46b2-b514-e0a883bc16c0
+    Meshes/Fridge2: !<reference> 99726979-c323-4114-9836-e2dfadea7611
+    Meshes/Fridge3: !<reference> 8025ed12-f659-4a28-a9b2-ddd3ea40acd3
+    Meshes/Fridge4: !<reference> bb5e6b6e-5862-474c-9142-2791ecf64547
+    Scene: !<reference> ce2ef905-0653-4b15-b811-59b8d684f9c0
+    de4bc8ebdd651f1d: !<reference> 98ff13b7-8f62-432e-bb05-564a8bbd979c
+    e32fe9c225e07476: !<reference> 121af902-f2cc-4e2f-b113-0da553014a1d
+  ImporterName: GltfImporter
+  PrimaryAsset: !<reference> ce2ef905-0653-4b15-b811-59b8d684f9c0
+  PackageType: LegacyPackage
+  LegacyPackagePolicy: CanBeUnpackedTransparent
+  ExtraData:
+    {}
+  AssetDataMap:
+    Scene: !<own> 43ddbbed-ced1-4df0-a160-8c6d5482ea47
+  DependentFiles:
+    []
+  ImporterSettings: !<GltfImporterSettings>
+    UseLegacyImporter: false
+    WithMaterials: true
+    NamingConvention: ByCategorySanitizeV2
+    PersistentIdGenerationAlgorithm: DescriptorBasedV2
+    AnimationCurveOptimization: true
+    CustomAnimationSamplingRate: 30.000000
+    ImportVertexColor: true
+    ImportTangents: true
+    ImportMorphTargetAnimation: true
+    ConvertMetersToCentimeters: true
+    RegenerateTangents: false
+    OptimizeMesh: true
+  CompressionSettings: !<ComplexCompressionSettings>
+    Presets:
+      None Compression: !<FileCompressionSettings>
+        {}
+    ExtensionMappings:
+      mesh: None Compression
+    Overrides:
+      {}
+- !<ObjectPrefabAssetData/43ddbbed-ced1-4df0-a160-8c6d5482ea47>
+  Prototype: !<ObjectOwner/3599a996-8a7e-4148-87c6-f185eab8be9d>
+    PackagePath: ""
+    objects:
+      - !<own> 98907b44-f9fa-4cf7-4f2c-c5a9e91c1f1e
+- !<SceneObject/8d9cc4a3-03e2-4e9a-7576-e6d67e90e660>
+  PrefabRemaps:
+    []
+  Name: geometry_0
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 9b58c5ca-93ec-4f98-5c06-7a9f0d8ee28f
+- !<SceneObject/98907b44-f9fa-4cf7-4f2c-c5a9e91c1f1e>
+  PrefabRemaps:
+    []
+  Name: Fridge
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 100.000000, y: 100.000000, z: 100.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> 9c7981e3-85e6-4abc-4da6-cb632eedd1e5
+  Components:
+    []
+- !<RenderMeshVisual/9b58c5ca-93ec-4f98-5c06-7a9f0d8ee28f>
+  PrefabRemaps:
+    []
+  Name: ""
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    []
+  Mesh: !<reference> 393205f2-04e0-46b0-b398-3c6e58a9761f
+  Skin: !<reference> 00000000-0000-0000-0000-000000000000
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}
+- !<SceneObject/9c7981e3-85e6-4abc-4da6-cb632eedd1e5>
+  PrefabRemaps:
+    []
+  Name: Scenes
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> edf15d91-43c2-4351-64db-7a8796785560
+  Components:
+    []
+- !<SceneObject/edf15d91-43c2-4351-64db-7a8796785560>
+  PrefabRemaps:
+    []
+  Name: Scene0
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> 8d9cc4a3-03e2-4e9a-7576-e6d67e90e660
+  Components:
+    []

@@ -1,0 +1,128 @@
+- !<AssetImportMetadata/a920a21e-e44e-47f2-b269-ffd9cbe5f50f>
+  ImportedAssetIds:
+    .hidden/HandleSteel: !<reference> cb9677d2-3c27-4982-870f-2ca0db68e566
+    1399ad49acfb45e1: !<reference> c55e33c2-e7c4-463e-9871-9da7f1d46e91
+    26ba073d67b9d0dd: !<reference> ba95ed7c-4ad4-4a09-9670-403ccd5c0bf1
+    657c264db4d38ac9: !<reference> 8e4eefa4-5636-4fe5-b6bf-a26a2b56e49f
+    6a3c2d57134dd057: !<reference> dd48486c-c903-4631-99ed-ec83c2d94dbd
+    88ab437fd121cc69: !<reference> 7cabe2b2-4faf-4a78-855a-19c756ecd8f0
+    Materials/HandleSteel: !<reference> 7525bffc-e146-41ca-87b4-064cae89d3c9
+    Materials/HandleSteel|HandleSteel|GraphPassInfo: !<reference> 20a269c0-0972-483f-803a-e22b6a9dac50
+    Meshes/FridgeHandle: !<reference> 9e7bc28e-d65d-49f8-94b5-e81df0505634
+    Scene: !<reference> 263e4ffd-4c7b-456e-8d22-7ff06d90c629
+  ImporterName: GltfImporter
+  PrimaryAsset: !<reference> 263e4ffd-4c7b-456e-8d22-7ff06d90c629
+  PackageType: LegacyPackage
+  LegacyPackagePolicy: CanBeUnpackedTransparent
+  ExtraData:
+    {}
+  AssetDataMap:
+    Scene: !<own> 146c5c14-f310-4430-b21b-b4763c1e1e67
+  DependentFiles:
+    []
+  ImporterSettings: !<GltfImporterSettings>
+    UseLegacyImporter: false
+    WithMaterials: true
+    NamingConvention: ByCategorySanitizeV2
+    PersistentIdGenerationAlgorithm: DescriptorBasedV2
+    AnimationCurveOptimization: true
+    CustomAnimationSamplingRate: 30.000000
+    ImportVertexColor: true
+    ImportTangents: true
+    ImportMorphTargetAnimation: true
+    ConvertMetersToCentimeters: true
+    RegenerateTangents: false
+    OptimizeMesh: true
+  CompressionSettings: !<ComplexCompressionSettings>
+    Presets:
+      None Compression: !<FileCompressionSettings>
+        {}
+    ExtensionMappings:
+      mesh: None Compression
+    Overrides:
+      {}
+- !<ObjectPrefabAssetData/146c5c14-f310-4430-b21b-b4763c1e1e67>
+  Prototype: !<ObjectOwner/00fb2d24-40aa-434f-a2e3-52370f52f9fe>
+    PackagePath: ""
+    objects:
+      - !<own> ba95ed7c-4ad4-4a09-698f-bfc332a3f40e
+- !<RenderMeshVisual/5c8081e1-c853-4d63-68ff-aae9dd2a39b8>
+  PrefabRemaps:
+    []
+  Name: ""
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    []
+  Mesh: !<reference> 5c0f5aac-5a72-4983-9cdf-e9ca6de00fa8
+  Skin: !<reference> 00000000-0000-0000-0000-000000000000
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}
+- !<SceneObject/70375d94-19b6-4349-6c51-53e925305a2c>
+  PrefabRemaps:
+    []
+  Name: Scene0
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> 86bde109-c09c-4b63-53ee-fe41935cd306
+  Components:
+    []
+- !<SceneObject/7cabe2b2-4faf-4a78-7aa5-e638a913270f>
+  PrefabRemaps:
+    []
+  Name: Scenes
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> 70375d94-19b6-4349-6c51-53e925305a2c
+  Components:
+    []
+- !<SceneObject/86bde109-c09c-4b63-53ee-fe41935cd306>
+  PrefabRemaps:
+    []
+  Name: geometry_0
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 5c8081e1-c853-4d63-68ff-aae9dd2a39b8
+- !<SceneObject/ba95ed7c-4ad4-4a09-698f-bfc332a3f40e>
+  PrefabRemaps:
+    []
+  Name: FridgeHandle
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 100.000000, y: 100.000000, z: 100.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> 7cabe2b2-4faf-4a78-7aa5-e638a913270f
+  Components:
+    []

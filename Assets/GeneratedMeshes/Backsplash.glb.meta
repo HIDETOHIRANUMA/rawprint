@@ -1,0 +1,133 @@
+- !<AssetImportMetadata/0579942a-f697-4799-a44b-64e5157dc0c5>
+  ImportedAssetIds:
+    .hidden/SubwayTile: !<reference> 0fc10e73-1c8e-493d-97a1-1e93eb4c8d87
+    26ba073d67b9d0dd: !<reference> 7bcb84b4-eefe-471b-a73e-8ea6cbd39207
+    59fce6154d3495f1: !<reference> 8ce805d8-e333-44c5-a5e6-ecdc18666f58
+    657c264db4d38ac9: !<reference> 3702f9de-1126-4439-8861-3408b5016eef
+    88ab437fd121cc69: !<reference> 2f1aed28-0c64-4d1d-9168-9143d9c5edc9
+    Materials/SubwayTile: !<reference> 5783ba4b-e5c7-455d-b9bb-96b96d26c028
+    Materials/SubwayTile|SubwayTile|GraphPassInfo: !<reference> 94473385-7be7-404b-9d0d-c3f84d1b7f65
+    Materials/WallPaintWarmWhite: !<reference> f0844770-c555-469f-9a2c-2834cc1cc82a
+    Materials/WallPaintWarmWhite|WallPaintWarmWhite|GraphPassInfo: !<reference> b4b4b7b0-22bb-4f1a-b916-c744c56af241
+    Meshes/Backsplash: !<reference> ad615e33-a12b-44f0-8027-a8db24104e1c
+    Meshes/Backsplash1: !<reference> 0d012367-4dad-470d-87a8-d312dc5f9f3e
+    Scene: !<reference> b45011c2-5619-4a3d-88bd-ccf78f46bc86
+    Textures/SubwayTileTex: !<reference> 780ae13c-6408-4f5b-9192-d8afa8416628
+    f73b0e33a167e112: !<reference> 41f74773-42d2-4c74-970e-82d307763d4a
+    fdc1c39f115bd65d: !<reference> e50b4ae6-65ec-4e95-9eb6-1f96e499a946
+  ImporterName: GltfImporter
+  PrimaryAsset: !<reference> b45011c2-5619-4a3d-88bd-ccf78f46bc86
+  PackageType: LegacyPackage
+  LegacyPackagePolicy: CanBeUnpackedTransparent
+  ExtraData:
+    {}
+  AssetDataMap:
+    Scene: !<own> e6730c06-6432-465e-9a89-9d3daff6b3e9
+  DependentFiles:
+    []
+  ImporterSettings: !<GltfImporterSettings>
+    UseLegacyImporter: false
+    WithMaterials: true
+    NamingConvention: ByCategorySanitizeV2
+    PersistentIdGenerationAlgorithm: DescriptorBasedV2
+    AnimationCurveOptimization: true
+    CustomAnimationSamplingRate: 30.000000
+    ImportVertexColor: true
+    ImportTangents: true
+    ImportMorphTargetAnimation: true
+    ConvertMetersToCentimeters: true
+    RegenerateTangents: false
+    OptimizeMesh: true
+  CompressionSettings: !<ComplexCompressionSettings>
+    Presets:
+      None Compression: !<FileCompressionSettings>
+        {}
+    ExtensionMappings:
+      mesh: None Compression
+    Overrides:
+      {}
+- !<SceneObject/2f1aed28-0c64-4d1d-6e97-6ebc263a1236>
+  PrefabRemaps:
+    []
+  Name: Scenes
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> 3774aecf-094a-4bbe-4a9e-8e1948a16747
+  Components:
+    []
+- !<SceneObject/3774aecf-094a-4bbe-4a9e-8e1948a16747>
+  PrefabRemaps:
+    []
+  Name: Scene0
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> 707fbe43-8f58-42b0-498f-7b6ebbcf0865
+  Components:
+    []
+- !<RenderMeshVisual/6cad8e18-9504-4798-47a9-3f715f28baa5>
+  PrefabRemaps:
+    []
+  Name: ""
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    []
+  Mesh: !<reference> 30899fe2-f542-463a-8ff5-ad14de7c12b4
+  Skin: !<reference> 00000000-0000-0000-0000-000000000000
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}
+- !<SceneObject/707fbe43-8f58-42b0-498f-7b6ebbcf0865>
+  PrefabRemaps:
+    []
+  Name: geometry_0
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 6cad8e18-9504-4798-47a9-3f715f28baa5
+- !<SceneObject/7bcb84b4-eefe-471b-58c1-7159342c6df8>
+  PrefabRemaps:
+    []
+  Name: Backsplash
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 100.000000, y: 100.000000, z: 100.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> 2f1aed28-0c64-4d1d-6e97-6ebc263a1236
+  Components:
+    []
+- !<ObjectPrefabAssetData/e6730c06-6432-465e-9a89-9d3daff6b3e9>
+  Prototype: !<ObjectOwner/0cb6093c-4ac1-4fd6-ad14-02dd73bbd3ec>
+    PackagePath: ""
+    objects:
+      - !<own> 7bcb84b4-eefe-471b-58c1-7159342c6df8

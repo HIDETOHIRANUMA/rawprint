@@ -1,0 +1,133 @@
+- !<AssetImportMetadata/b372bec1-8f4f-4a00-b3f5-224b55cf7d86>
+  ImportedAssetIds:
+    .hidden/CreamyFat: !<reference> 5b4b999d-ad28-489d-8937-e28271498a0c
+    0fbc85f475d145fb: !<reference> cbfacce0-b9e9-41fc-a0dd-a343bf4af4d4
+    1372ac9f2275f354: !<reference> 102cc1e1-ebca-4138-8cef-fc67fd633374
+    217635c04f1ae29b: !<reference> 82689794-a8bb-4865-b7cf-5763412ba2fb
+    26ba073d67b9d0dd: !<reference> bd830807-e188-4962-9eaf-c73fa44ce49f
+    657c264db4d38ac9: !<reference> d4dc50ba-52be-46c6-9193-a7c056acf694
+    88ab437fd121cc69: !<reference> 558caef1-392c-4b18-8d65-6554f577ba39
+    Materials/CreamyFat: !<reference> 9c28cc93-0ec9-41ff-898e-a2ed18e6c943
+    Materials/CreamyFat|CreamyFat|GraphPassInfo: !<reference> e38e5274-ea58-4ea0-a6d8-70be81fb4d07
+    Materials/RawChickenPink: !<reference> 42dbf09b-413f-4332-a478-2d3de4555e01
+    Materials/RawChickenPink|RawChickenPink|GraphPassInfo: !<reference> 2734ab68-6914-41d0-8270-bee72553c289
+    Meshes/ChickenThighs: !<reference> a2a9f564-ca02-4c4f-99ff-3e113913f4e9
+    Meshes/ChickenThighs1: !<reference> 1ddd8098-4dc5-46c8-af3f-13a17bd9f055
+    Scene: !<reference> d3588fb8-c196-40ad-beee-f0976249ec48
+    Textures/ChickenTex: !<reference> 35e51829-a80a-4be8-aecf-e16a7c8738a1
+  ImporterName: GltfImporter
+  PrimaryAsset: !<reference> d3588fb8-c196-40ad-beee-f0976249ec48
+  PackageType: LegacyPackage
+  LegacyPackagePolicy: CanBeUnpackedTransparent
+  ExtraData:
+    {}
+  AssetDataMap:
+    Scene: !<own> d99c19f0-616d-4df1-8afe-947bcd5d07af
+  DependentFiles:
+    []
+  ImporterSettings: !<GltfImporterSettings>
+    UseLegacyImporter: false
+    WithMaterials: true
+    NamingConvention: ByCategorySanitizeV2
+    PersistentIdGenerationAlgorithm: DescriptorBasedV2
+    AnimationCurveOptimization: true
+    CustomAnimationSamplingRate: 30.000000
+    ImportVertexColor: true
+    ImportTangents: true
+    ImportMorphTargetAnimation: true
+    ConvertMetersToCentimeters: true
+    RegenerateTangents: false
+    OptimizeMesh: true
+  CompressionSettings: !<ComplexCompressionSettings>
+    Presets:
+      None Compression: !<FileCompressionSettings>
+        {}
+    ExtensionMappings:
+      mesh: None Compression
+    Overrides:
+      {}
+- !<SceneObject/558caef1-392c-4b18-729a-9aab0a8845c6>
+  PrefabRemaps:
+    []
+  Name: Scenes
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> 8ad32545-c547-4b0a-6b96-da019260222a
+  Components:
+    []
+- !<SceneObject/8ad32545-c547-4b0a-6b96-da019260222a>
+  PrefabRemaps:
+    []
+  Name: Scene0
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> a9fd34b9-6a5b-40af-7294-3dad862f0912
+  Components:
+    []
+- !<SceneObject/a9fd34b9-6a5b-40af-7294-3dad862f0912>
+  PrefabRemaps:
+    []
+  Name: geometry_0
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> ddffb222-6e18-4204-47af-1b4244c5e8f8
+- !<SceneObject/bd830807-e188-4962-6150-38c05bb31b60>
+  PrefabRemaps:
+    []
+  Name: ChickenThighs
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 100.000000, y: 100.000000, z: 100.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> 558caef1-392c-4b18-729a-9aab0a8845c6
+  Components:
+    []
+- !<ObjectPrefabAssetData/d99c19f0-616d-4df1-8afe-947bcd5d07af>
+  Prototype: !<ObjectOwner/0d7d5e3b-c492-4825-9bc3-e3cd83431a99>
+    PackagePath: ""
+    objects:
+      - !<own> bd830807-e188-4962-6150-38c05bb31b60
+- !<RenderMeshVisual/ddffb222-6e18-4204-47af-1b4244c5e8f8>
+  PrefabRemaps:
+    []
+  Name: ""
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    []
+  Mesh: !<reference> fd17b0c4-0ab3-4263-a993-8dd104de0dfe
+  Skin: !<reference> 00000000-0000-0000-0000-000000000000
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}

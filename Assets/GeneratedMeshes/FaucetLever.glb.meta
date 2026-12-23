@@ -1,0 +1,128 @@
+- !<AssetImportMetadata/f6e91aa9-1cd3-438b-a214-9649c6e287a9>
+  ImportedAssetIds:
+    .hidden/LeverSteel: !<reference> fcf338fd-97df-407a-a4f6-5175f01df41d
+    26ba073d67b9d0dd: !<reference> 56c57aac-d82f-498a-b596-4e98c262c9e4
+    2ef97f7abe97faca: !<reference> 3c16ae50-8f2e-4a50-965e-bb8e6403a842
+    657c264db4d38ac9: !<reference> 36cad688-87c0-41eb-98ba-21a5374cee47
+    88ab437fd121cc69: !<reference> 25e073a0-cd5b-4b24-8222-34bfe5ca64d2
+    Materials/LeverSteel: !<reference> 9e5cb594-63f9-4853-bf42-98a18b38929b
+    Materials/LeverSteel|LeverSteel|GraphPassInfo: !<reference> 6e2227f4-6294-4c49-81d0-933cf19e4315
+    Meshes/FaucetLever: !<reference> fa356920-9270-4e92-a58e-64c3c1c4b1ac
+    Scene: !<reference> a2e2ac9e-bd9c-4646-a574-5becfa72ce86
+    fb9b5a75ae1b9fb7: !<reference> 3924ffd5-b4a9-4971-9f80-dbb1a914205d
+  ImporterName: GltfImporter
+  PrimaryAsset: !<reference> a2e2ac9e-bd9c-4646-a574-5becfa72ce86
+  PackageType: LegacyPackage
+  LegacyPackagePolicy: CanBeUnpackedTransparent
+  ExtraData:
+    {}
+  AssetDataMap:
+    Scene: !<own> e03b2db3-9168-418f-b9bd-0555615626d6
+  DependentFiles:
+    []
+  ImporterSettings: !<GltfImporterSettings>
+    UseLegacyImporter: false
+    WithMaterials: true
+    NamingConvention: ByCategorySanitizeV2
+    PersistentIdGenerationAlgorithm: DescriptorBasedV2
+    AnimationCurveOptimization: true
+    CustomAnimationSamplingRate: 30.000000
+    ImportVertexColor: true
+    ImportTangents: true
+    ImportMorphTargetAnimation: true
+    ConvertMetersToCentimeters: true
+    RegenerateTangents: false
+    OptimizeMesh: true
+  CompressionSettings: !<ComplexCompressionSettings>
+    Presets:
+      None Compression: !<FileCompressionSettings>
+        {}
+    ExtensionMappings:
+      mesh: None Compression
+    Overrides:
+      {}
+- !<SceneObject/25e073a0-cd5b-4b24-7ddd-cb401a359b2d>
+  PrefabRemaps:
+    []
+  Name: Scenes
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> 92d217a1-6d73-4979-467d-ff0c5577cf53
+  Components:
+    []
+- !<SceneObject/56c57aac-d82f-498a-4a69-b1673d9d361b>
+  PrefabRemaps:
+    []
+  Name: FaucetLever
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 100.000000, y: 100.000000, z: 100.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> 25e073a0-cd5b-4b24-7ddd-cb401a359b2d
+  Components:
+    []
+- !<SceneObject/5f9e7b76-011b-4a89-7cd6-064616a9f2af>
+  PrefabRemaps:
+    []
+  Name: geometry_0
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> b99f0595-2d0c-4a5d-6dd3-ea4b807ce979
+- !<SceneObject/92d217a1-6d73-4979-467d-ff0c5577cf53>
+  PrefabRemaps:
+    []
+  Name: Scene0
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> 5f9e7b76-011b-4a89-7cd6-064616a9f2af
+  Components:
+    []
+- !<RenderMeshVisual/b99f0595-2d0c-4a5d-6dd3-ea4b807ce979>
+  PrefabRemaps:
+    []
+  Name: ""
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    []
+  Mesh: !<reference> 8f7977f2-9d4e-4c10-b397-7d6c1db628a3
+  Skin: !<reference> 00000000-0000-0000-0000-000000000000
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}
+- !<ObjectPrefabAssetData/e03b2db3-9168-418f-b9bd-0555615626d6>
+  Prototype: !<ObjectOwner/e4dbfa2f-cd85-400e-b287-55c4d597713a>
+    PackagePath: ""
+    objects:
+      - !<own> 56c57aac-d82f-498a-4a69-b1673d9d361b
