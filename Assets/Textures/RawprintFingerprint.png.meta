@@ -15,4 +15,4 @@
     {}
   CompressionSettings: !<PerformanceCompressionSettings>
     Level: Medium
-    Mipmap: false
+    Mipmap: true
