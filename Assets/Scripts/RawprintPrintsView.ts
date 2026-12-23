@@ -181,11 +181,14 @@ export class RawprintPrintsView {
     return slot;
   }
 
-  /** Pose: lifted liftCm off the surface along the normal; local +Z mapped onto the normal. */
+  /**
+   * Pose: lifted liftCm off the surface along the normal; local +Z mapped onto the normal.
+   * A zero or non-finite normal falls back to up (0, 1, 0), so no print is ever unoriented.
+   */
   private place(s: PrintSlot, point: Vec3, normal: Vec3): void {
     let n = new vec3(normal.x, normal.y, normal.z);
     const len = n.length;
-    n = len > 1e-6 ? n.uniformScale(1 / len) : vec3.forward();
+    n = isFinite(len) && len > 1e-6 ? n.uniformScale(1 / len) : vec3.up();
     s.normal = n;
     const lift = VIEW.print.liftCm;
     s.transform.setWorldPosition(new vec3(point.x + n.x * lift, point.y + n.y * lift, point.z + n.z * lift));

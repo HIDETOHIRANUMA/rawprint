@@ -4,30 +4,45 @@
  *           RawprintTouchEvents (anchor filled for CuttingBoard / Faucet / SaladBowl); the aim =
  *           the active interactor's ray hit, else the worktop plane y = aimPlaneY. Mouse, simulated
  *           hand and LEAF interactors all arrive through the same Interactable events.
+ *           Near-field (IK Direct) pinches arrive as a synthetic hit at the index/thumb midpoint
+ *           with a zero normal; on a stand-in target such a hit (or any hit without a usable
+ *           normal) is resolved onto the target's own collider surface: the near-side entry of
+ *           the camera -> pinch ray, else the closest surface point, with its outward normal
+ *           (Core/RawprintSurfaceHit). Mouse ray hits keep their point and normal untouched.
  * Inputs:   aimPlaneY, targets, rawZoneAnchor, washSpotAnchor, saladAnchor. Sits on
  *           "PreviewKitchen (stand-in)"; Main switches that root off on a device.
  * Must not: touch the overlay, the UI, the rules or any kitchen mesh. It listens and reports only;
- *           every vec3 it hands out is a fresh copy, never an interactor's live vector.
+ *           every vec3 it hands out is a fresh copy, never an interactor's live vector. It never
+ *           hands out a zero normal for a stand-in target.
  * Lifecycle: onAwake = input validation + event binds; subscriptions are made in the OnStartEvent
  *           handler and released in the OnDestroyEvent handler.
  */
 import { Interactable } from "InteractionKit.lspkg/Components/Interaction/Interactable/Interactable";
 import type { InteractorEvent } from "InteractionKit.lspkg/Core/Interactor/InteractorEvent";
+import { TargetingMode } from "InteractionKit.lspkg/Core/Interactor/Interactor";
+import WorldCameraFinderProvider from "InteractionKit.lspkg/Providers/CameraProvider/WorldCameraFinderProvider";
 import { IK } from "InteractionKit.lspkg/IK";
 import type { RawprintTouchEvent, RawprintAim, RawprintTouchSource } from "./RawprintTouchSource";
 import { targetIdFromObjectName, RAWPRINT_TARGETS } from "./RawprintSceneContracts";
+import { touchSurface, usableNormal, normalTowardEye } from "./Core/RawprintSurfaceHit";
+import type { SurfaceShape, ShapeAxis, Vec3 } from "./Core/RawprintSurfaceHit";
 
 type IKInteractor = ReturnType<typeof IK.InteractionManager.getTargetingInteractors>[number];
 type TouchPhase = RawprintTouchEvent["phase"];
 /** Per-target trigger state; every vector in it is this script's own copy. */
 interface TouchState {
   interactor: IKInteractor | null; beginPoint: vec3; beginNormal: vec3; lastPoint: vec3; lastNormal: vec3;
+  /** Near-field begin only: resolved surface point - pinch point, carried onto later pinch points. */
+  offset: vec3 | null;
 }
-interface HitCopy { interactable: Interactable; point: vec3; normal: vec3 }
+/** nearField: IK Direct targeting, or no usable normal (the synthetic pinch-midpoint hit). */
+interface HitCopy { interactable: Interactable; point: vec3; normal: vec3; nearField: boolean; collider: ColliderComponent | null }
+interface SurfaceTouch { point: vec3; normal: vec3 }
 
 const TAG = "RawprintPreviewTouchSource";
 function copyVec(v: vec3): vec3 { return new vec3(v.x, v.y, v.z); }
 function upVec(): vec3 { return new vec3(0, 1, 0); }
+function fromPlain(v: Vec3): vec3 { return new vec3(v.x, v.y, v.z); }
 function emptyAim(): RawprintAim { return { point: null, normal: null, targetId: null }; }
 
 @component
@@ -48,12 +63,16 @@ export class RawprintPreviewTouchSource extends BaseScriptComponent implements R
   private sourceActive = true;
   private listener: ((e: RawprintTouchEvent) => void) | null = null;
   private idByInteractable = new Map<Interactable, string>();
+  /** The target SceneObject's own ColliderComponent (found once in OnStart), for near-field hits. */
+  private colliderByInteractable = new Map<Interactable, ColliderComponent>();
   private touches = new Map<Interactable, TouchState>();
   private hoverStack: string[] = [];
   private unsubscribers: Array<() => void> = [];
   private aimTime = -1;
   private aimCache: RawprintAim = emptyAim();
   private aimWarned = false;
+  private eyeProvider: WorldCameraFinderProvider | null = null;
+  private eyeWarned = false;
 
   onAwake(): void {
     const t = this.targets;
@@ -92,6 +111,8 @@ export class RawprintPreviewTouchSource extends BaseScriptComponent implements R
   // ---- OnStartEvent: find the 9 Interactables and subscribe -------------------------------
   private wireTargets(): void {
     const list = this.targets || [];
+    let boxes = 0;
+    let cylinders = 0;
     for (let i = 0; i < list.length; i++) {
       const so = list[i];
       if (!so || isNull(so)) continue; // reported in onAwake
@@ -100,9 +121,19 @@ export class RawprintPreviewTouchSource extends BaseScriptComponent implements R
       if (this.idByInteractable.has(it)) { print(TAG + ": " + so.name + " repeats a listed Interactable; skipped."); continue; }
       const id = targetIdFromObjectName(so.name);
       this.idByInteractable.set(it, id);
+      const collider = so.getComponent("Physics.ColliderComponent") as ColliderComponent | null;
+      const shape = collider && !isNull(collider) ? shapeOf(collider) : null;
+      if (collider && !isNull(collider)) this.colliderByInteractable.set(it, collider);
+      if (shape && shape.kind === "box") boxes++;
+      else if (shape) cylinders++;
+      else print(TAG + ": " + so.name + " has no box or cylinder collider; its near-field touches keep the pinch point.");
       this.listen(it, id, so);
     }
     print(TAG + ": listening on " + this.idByInteractable.size + "/" + list.length + " stand-in targets.");
+    const eye = this.eyePosition(); // logs once itself when IK has no world camera
+    print(TAG + ": near-field touches resolve onto " + (boxes + cylinders) + "/" + this.idByInteractable.size +
+      " target colliders (" + boxes + " box, " + cylinders + " cylinder), " +
+      (eye ? "along the world camera's ray." : "closest surface point only."));
   }
 
   private findInteractable(so: SceneObject): Interactable | null {
@@ -135,10 +166,28 @@ export class RawprintPreviewTouchSource extends BaseScriptComponent implements R
     const ix = e.interactor;
     const hit = this.hitOf(ix);
     const onIt = hit && hit.interactable === it ? hit : null;
-    let point = onIt ? onIt.point : this.rayPlane(ix, new vec3(0, this.aimPlaneY, 0), upVec(), false);
-    if (!point) point = copyVec(so.getTransform().getWorldPosition());
-    const normal = onIt ? onIt.normal : upVec();
-    this.touches.set(it, { interactor: ix, beginPoint: point, beginNormal: normal, lastPoint: point, lastNormal: normal });
+    let point: vec3 | null = null;
+    let normal = upVec();
+    let offset: vec3 | null = null;
+    if (onIt && onIt.nearField) {
+      // Near-field pinch: IK's hit is the pinch midpoint with a zero normal -> the touched surface.
+      const s = this.surfaceOf(it, onIt.point, onIt.collider);
+      point = s.point;
+      normal = s.normal;
+      offset = s.point.sub(onIt.point);
+    } else if (onIt) {
+      point = onIt.point; // mouse / far-field ray hit: its own surface point and normal
+      normal = onIt.normal;
+    } else {
+      point = this.rayPlane(ix, new vec3(0, this.aimPlaneY, 0), upVec(), false);
+      if (!point) {
+        // Last resort was the target's centre (inside it): put that on its surface instead.
+        const s = this.surfaceOf(it, copyVec(so.getTransform().getWorldPosition()), null);
+        point = s.point;
+        normal = s.normal;
+      }
+    }
+    this.touches.set(it, { interactor: ix, beginPoint: point, beginNormal: normal, lastPoint: point, lastNormal: normal, offset: offset });
     this.emit(id, "begin", point, normal);
   }
 
@@ -149,8 +198,15 @@ export class RawprintPreviewTouchSource extends BaseScriptComponent implements R
     if (e.interactor && st.interactor && e.interactor !== st.interactor) return;
     const hit = this.hitOf(e.interactor);
     if (hit && hit.interactable === it) {
-      st.lastPoint = hit.point;
-      st.lastNormal = hit.normal;
+      if (hit.nearField) {
+        // The pinch point keeps the rub travel (shifted by the begin's surface correction, so the
+        // first update adds no jump); IK's zero normal is never passed on: the begin normal is.
+        st.lastPoint = st.offset ? hit.point.add(st.offset) : hit.point;
+        st.lastNormal = st.beginNormal;
+      } else {
+        st.lastPoint = hit.point;
+        st.lastNormal = hit.normal;
+      }
     } else {
       const p = this.rayPlane(e.interactor, st.beginPoint, st.beginNormal, false);
       if (p) { st.lastPoint = p; st.lastNormal = st.beginNormal; }
@@ -198,6 +254,10 @@ export class RawprintPreviewTouchSource extends BaseScriptComponent implements R
     const hit = this.hitOf(pick);
     if (hit) {
       const id = this.idByInteractable.get(hit.interactable); // a print or the wash ring -> null
+      if (id !== undefined && hit.nearField) {
+        const s = this.surfaceOf(hit.interactable, hit.point, hit.collider); // aim + raw-hand rings
+        return { point: s.point, normal: s.normal, targetId: id };
+      }
       return { point: hit.point, normal: hit.normal, targetId: id !== undefined ? id : null };
     }
     const p = this.rayPlane(pick, new vec3(0, this.aimPlaneY, 0), upVec(), true);
@@ -210,8 +270,48 @@ export class RawprintPreviewTouchSource extends BaseScriptComponent implements R
   private hitOf(ix: IKInteractor | null): HitCopy | null {
     const info = ix ? ix.targetHitInfo : null;
     if (!info || !info.hit || !info.hit.position) return null;
-    const normal = info.hit.normal ? copyVec(info.hit.normal) : upVec();
-    return { interactable: info.interactable, point: copyVec(info.hit.position), normal: normal };
+    const raw = info.hit.normal;
+    const normal = raw ? copyVec(raw) : upVec();
+    const nearField = (info.targetMode & TargetingMode.Direct) !== 0 || !usableNormal(raw);
+    const collider = info.hit.collider && !isNull(info.hit.collider) ? info.hit.collider : null;
+    return { interactable: info.interactable, point: copyVec(info.hit.position), normal: normal, nearField: nearField, collider: collider };
+  }
+
+  /**
+   * A near-field (or normal-less) hit on stand-in target `it` -> the touched point on its own
+   * collider (world): the near-side entry of the camera -> pinch ray, else the closest surface
+   * point, with the outward normal. Never a zero normal: last resort (eye - point), else up.
+   */
+  private surfaceOf(it: Interactable, pinch: vec3, hitCollider: ColliderComponent | null): SurfaceTouch {
+    const eye = this.eyePosition();
+    const own = this.colliderByInteractable.get(it);
+    const collider = own && !isNull(own) ? own : hitCollider;
+    const shape = collider && !isNull(collider) ? shapeOf(collider) : null;
+    if (collider && shape) {
+      const tr = collider.getSceneObject().getTransform();
+      const toLocal = tr.getInvertedWorldTransform();
+      const local = touchSurface(shape, eye ? toLocal.multiplyPoint(eye) : null, toLocal.multiplyPoint(pinch));
+      if (local) {
+        const point = tr.getWorldTransform().multiplyPoint(fromPlain(local.point));
+        // Normals map by the inverse transpose, so a scaled collider keeps its true face normal.
+        const n = toLocal.transpose().multiplyDirection(fromPlain(local.normal));
+        return { point: point, normal: usableNormal(n) ? n.normalize() : fromPlain(normalTowardEye(eye, point)) };
+      }
+    }
+    return { point: copyVec(pinch), normal: fromPlain(normalTowardEye(eye, pinch)) };
+  }
+
+  /** World position of the camera IK targets with, or null when there is none. */
+  private eyePosition(): vec3 | null {
+    try {
+      if (!this.eyeProvider) this.eyeProvider = WorldCameraFinderProvider.getInstance();
+      const p = this.eyeProvider.getWorldPosition();
+      return p ? copyVec(p) : null;
+    } catch (err) {
+      if (!this.eyeWarned) print(TAG + ": world camera unavailable (" + String(err) + "); near-field touches use the closest surface point.");
+      this.eyeWarned = true;
+      return null;
+    }
   }
 
   /** Ray (startPoint, normalized direction) against the plane through planePoint with normal n. */
@@ -244,7 +344,29 @@ export class RawprintPreviewTouchSource extends BaseScriptComponent implements R
       try { this.unsubscribers[i](); } catch (err) { /* Interactable already gone during teardown */ }
     }
     this.unsubscribers = [];
-    this.idByInteractable.clear(); this.touches.clear(); this.hoverStack.length = 0;
+    this.idByInteractable.clear(); this.colliderByInteractable.clear(); this.touches.clear(); this.hoverStack.length = 0;
     this.listener = null;
   }
+}
+
+/** The collider's box or cylinder, centred in its SceneObject's local frame; null for other shapes. */
+function shapeOf(collider: ColliderComponent): SurfaceShape | null {
+  const s = collider.shape;
+  if (!s || isNull(s)) return null;
+  const type = String(s.getTypeName());
+  if (type.indexOf("BoxShape") >= 0) {
+    const size = (s as BoxShape).size;
+    return size ? { kind: "box", size: { x: size.x, y: size.y, z: size.z } } : null;
+  }
+  if (type.indexOf("CylinderShape") >= 0) {
+    const c = s as CylinderShape;
+    return { kind: "cylinder", axis: axisIndex(c.axis), radius: c.radius, length: c.length };
+  }
+  return null;
+}
+
+function axisIndex(a: Axis): ShapeAxis {
+  if (typeof Axis !== "undefined") return a === Axis.X ? 0 : a === Axis.Z ? 2 : 1;
+  const n = Number(a);
+  return n === 0 ? 0 : n === 2 ? 2 : 1;
 }
