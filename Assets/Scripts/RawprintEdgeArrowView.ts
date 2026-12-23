@@ -6,14 +6,21 @@
  *            place as the head turns (never stuck to the face), facing the head; the
  *            EdgeArrowShape roll that points the arrow at the target; the arrow mesh
  *            visual it creates under EdgeArrowShape (the only thing it enables or
- *            disables); the EdgeArrowLabel's local pose (view-centre side, upright).
+ *            disables); the EdgeArrowLabel's local pose (view-centre side, upright);
+ *            the arrow's draw settings: its material clone skips the depth test and
+ *            its visual draws after the kitchen (render order 50, like the "+N"
+ *            label). The arrow floats about 1 m out, which at the start pose is 5 to
+ *            13 cm behind the opaque stand-in backsplash; the overlay is light the
+ *            real room never hides on the device.
  * Inputs:    constructor args only (no @input) — root = EdgeArrow, shape =
  *            EdgeArrowShape (child of root), label = EdgeArrowLabel (child of root,
- *            hosts RawprintEdgeLabelUI), camera = the scene camera, material = the
- *            raw-pink tinted light material. Constructed by RawprintOverlay.onAwake
+ *            hosts RawprintEdgeLabelUI), camera = the scene camera, material = a
+ *            dedicated raw-pink tinted clone of the light material (this view owns
+ *            it and turns its depth test off). Constructed by RawprintOverlay.onAwake
  *            (own transforms + one child visual only); update() runs every frame.
  * Must not:  show/hide or edit the label's UI component (Main drives it), disable
- *            root or label, or hold rules state (which target, when to show).
+ *            root or label, hold rules state (which target, when to show), or be
+ *            handed a shared material (prints, frames and rings keep depth-testing).
  */
 import { arrow, attachVisual } from "./RawprintOverlayShapes";
 import { VIEW, TIMING } from "./RawprintSceneContracts";
@@ -22,6 +29,11 @@ import { VIEW, TIMING } from "./RawprintSceneContracts";
 const MAX_DT_S = 0.1;
 /** Below this the target sits on the view axis: fall back to straight down. */
 const MIN_LEN = 1e-4;
+/**
+ * After the stand-in kitchen and the other overlay parts (0) and IK's ray lines (20), before
+ * IK's cursor (100) and hand mesh (9999): the same order as the "+N" label beside it.
+ */
+const ARROW_RENDER_ORDER = 50;
 
 export class RawprintEdgeArrowView {
   private readonly rootT: Transform;
@@ -51,7 +63,11 @@ export class RawprintEdgeArrowView {
     this.labelT = label.getTransform();
     this.camera = camera;
     this.camT = camera.getSceneObject().getTransform();
+    // Never hidden behind the stand-in kitchen: no depth test on this view's own clone, and a
+    // late draw so the opaque kitchen cannot paint over it (the light clone writes no depth).
+    material.mainPass.depthTest = false;
     this.visual = attachVisual(shape, "EdgeArrowMesh", arrow(VIEW.arrow.lengthCm), material);
+    this.visual.setRenderOrder(ARROW_RENDER_ORDER);
     this.visual.enabled = false;
   }
 

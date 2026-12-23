@@ -2,9 +2,10 @@
  * RawprintSetupHintUI.ts — the setup hint (ui step module) on the scene-authored SetupHint root.
  *
  * Shows one line of light text, "Pinch the board, the faucet and the bowl": near-white bold text
- * 1.5 cm tall (em height) with a thin clean-cyan outline and no backing (design brief, plan
- * deviation 15). The root stands upright on the backsplash and faces the user. Its planned extent
- * is 36 by 2 cm, so the line sits in a 36 cm box and shrinks to fit rather than run past it.
+ * 1.5 cm tall (em height) with a heavy clean-cyan outline, so that it holds up over the white
+ * tiles, and no backing (design brief, plan deviation 15). The root stands upright on the
+ * backsplash and faces the user. Its planned extent is 36 by 2 cm, so the line sits in a 36 cm box
+ * and shrinks to fit rather than run past it.
  *
  * Owns: the SetupHintVisual host and its one SetupHintText line, both built in onAwake.
  * Public API: showSetupHint(), hideSetupHint(), isShown(), getText(). No events.
@@ -27,8 +28,13 @@ const BRIEF_TEXT_HEIGHT_CM = 1.5
 const LINE_BOX_WIDTH_CM = 36
 const LINE_BOX_HEIGHT_CM = 2.4
 
-/** Outline strength for near-white text on the light wall (ui doctrine). */
-const OUTLINE_STRENGTH = 0.35
+/**
+ * A heavy clean-cyan outline: 0.7, where the other labels use 0.25 to 0.3. The hint stands 0.6 cm
+ * in front of white subway tiles, and there the near-white fill alone disappears. The heavy outline
+ * gives every letter a solid cyan edge, so the line holds up over the bright wall whether the
+ * device display is simulated or not. It is the text's own outline, not a backing.
+ */
+const OUTLINE_STRENGTH = 0.7
 
 const HOST_NAME = "SetupHintVisual"
 const TEXT_NAME = "SetupHintText"
@@ -45,7 +51,7 @@ export class RawprintSetupHintUI extends BaseScriptComponent {
   textColor: vec4 = new vec4(0.9569, 0.9686, 0.9804, 1)
 
   @input
-  @hint("Thin outline colour (brief clean cyan #3FE0FF)")
+  @hint("Outline colour (brief clean cyan #3FE0FF)")
   @widget(new ColorWidget())
   outlineColor: vec4 = new vec4(0.2471, 0.8784, 1.0, 1)
 

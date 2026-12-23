@@ -304,7 +304,12 @@ export class RawprintKitchenClearUI extends BaseScriptComponent {
     this.render()
   }
 
-  /** The root's collider, or a new 30 x 15 x 1 cm intangible box (ray casts still hit it). */
+  /**
+   * The root's collider, or a new 30 x 15 x 1 cm box. intangible stays at its default (false), as
+   * Hard Rule 6.1 requires: in the Lens Studio preview InteractionKit casts with
+   * Physics.createGlobalProbe(), whose filter skips intangible colliders, so an intangible card
+   * could never be pinched. The box has no body, so it stays static and pushes nothing.
+   */
   private findOrCreateCollider(): ColliderComponent {
     const found = this.sceneObject.getComponent("Physics.ColliderComponent")
     if (!isNull(found)) return found
@@ -313,7 +318,6 @@ export class RawprintKitchenClearUI extends BaseScriptComponent {
     const box = Shape.createBoxShape()
     box.size = new vec3(CARD_WIDTH_CM, CARD_HEIGHT_CM, COLLIDER_DEPTH_CM)
     collider.shape = box
-    collider.intangible = true
     return collider
   }
 

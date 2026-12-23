@@ -17,6 +17,11 @@
  * Starts hidden. A count of 0 (or less, or NaN) hides the label: it never shows "+0".
  * The text is two-sided because RawprintEdgeArrowView owns the facing.
  * One surface only, so it needs no Canvas, depth lift or layout.
+ *
+ * The only light text that does not depth-test. The label floats with the arrow about 1 m out, which
+ * at the start pose is 5 to 13 cm behind the opaque stand-in backsplash (front face z -85), so a
+ * depth-tested label would be hidden in the preview. The overlay is light that the real room never
+ * hides on the device, so the text skips the depth test and draws after the kitchen (renderOrder 50).
  */
 import {createChildSceneObjectWithParentLayer} from "UIKit.lspkg/Scripts/Utility/SceneUtilities"
 import {colorOr, createLightText, formatCount, positiveOr, textOr, wholeCount} from "./RawprintLightTextUI"
@@ -31,6 +36,11 @@ const BOX_WIDTH_CM = 3.5
 const BOX_HEIGHT_CM = 2
 /** Coloured labels (RAW, SAFE, +N) are outlined thinly in their own colour. */
 const OUTLINE_STRENGTH = 0.25
+/**
+ * Draws after the stand-in kitchen and the other overlay parts (render order 0) and after IK's ray
+ * lines (20), but before IK's cursor (100) and hand mesh (9999), so the pinch cursor stays on top.
+ */
+const LABEL_RENDER_ORDER = 50
 
 const HOST_NAME = "EdgeArrowLabelVisual"
 const TEXT_NAME = "EdgeArrowLabelText"
@@ -77,6 +87,8 @@ export class RawprintEdgeLabelUI extends BaseScriptComponent {
       outline: color,
       outlineStrength: OUTLINE_STRENGTH,
       twoSided: true,
+      depthTest: false,
+      renderOrder: LABEL_RENDER_ORDER,
     })
     this.host = host
     this.built = true

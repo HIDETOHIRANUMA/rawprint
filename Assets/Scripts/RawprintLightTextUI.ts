@@ -2,7 +2,8 @@
  * RawprintLightTextUI.ts — shared UI helper (ui step) for the six Rawprint *UI.ts modules.
  *
  * Every Rawprint label is light "made of light": bold text drawn by the built-in (unlit)
- * text shader, a thin outline in the element's brief colour, never dark, no backing.
+ * text shader, an outline in the element's brief colour (thin, but heavy on the setup hint,
+ * which stands on white tiles), never dark, no backing.
  *
  * Why raw Text rather than UIKit ElementContent: UIKit 4.0's ElementContent has no public
  * outline or font-weight control and sizes text by a font-scale number with its own fit
@@ -52,9 +53,16 @@ export type LightTextOptions = {
   shrinkToFit?: boolean
   /** Also draw the back face. Only where another module owns the facing. Default false. */
   twoSided?: boolean
+  /**
+   * Depth-test against the scene. Default true. Only text the opaque stand-in kitchen must never
+   * hide (the edge "+N", which floats about 1 m out) turns it off, together with a renderOrder.
+   */
+  depthTest?: boolean
+  /** Visual render order of the Text. Default: not set, so the engine default (0) stays. */
+  renderOrder?: number
 }
 
-/** Creates a child SceneObject holding one bold, outlined, depth-tested light Text. */
+/** Creates a child SceneObject holding one bold, outlined light Text (depth-tested by default). */
 export function createLightText(options: LightTextOptions): Text {
   const textObject = createChildSceneObjectWithParentLayer(options.name, options.parent)
   const text = textObject.createComponent("Component.Text") as Text
@@ -65,7 +73,8 @@ export function createLightText(options: LightTextOptions): Text {
   text.verticalAlignment = VerticalAlignment.Center
   text.horizontalOverflow = options.shrinkToFit === true ? HorizontalOverflow.Shrink : HorizontalOverflow.Overflow
   text.verticalOverflow = VerticalOverflow.Overflow
-  text.depthTest = true
+  text.depthTest = options.depthTest !== false
+  if (options.renderOrder !== undefined) text.setRenderOrder(options.renderOrder)
   text.twoSided = options.twoSided === true
   text.outlineSettings.enabled = true
   text.outlineSettings.size = clamp01(options.outlineStrength !== undefined ? options.outlineStrength : 0.3)
