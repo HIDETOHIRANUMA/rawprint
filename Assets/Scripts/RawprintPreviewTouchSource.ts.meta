@@ -54,7 +54,7 @@
       {}
   InputLines:
     - '// @input float aimPlaneY = -70 {"hint":"Worktop top (world cm), used when the aim ray hits no collider", "widget":"spinbox", "min":-200, "max":200, "step":0.5}'
-    - "// @input SceneObject[] targets {\"hint\":\"The 9 <Name>Target objects; touch id = name without 'Target'\"}"
+    - "// @input SceneObject[] targets {\"hint\":\"The 9 <Name>Target objects (fallback: the preview route finds them by name); touch id = name without 'Target'\"}"
     - // @input SceneObject rawZoneAnchor
     - // @input SceneObject washSpotAnchor
     - // @input SceneObject saladAnchor

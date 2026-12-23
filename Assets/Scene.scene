@@ -9,6 +9,7 @@
     - !<own> 6e3e7963-2c81-4247-bd9a-1ed821e7cf24
     - !<own> 34dc1af3-0abc-486d-9b0a-2ac226abf8d0
     - !<own> 9f2d7caf-f288-44d0-bb6a-40c62ef6e1f4
+    - !<own> 5d737f2d-0c7b-4ae8-b9f1-27f662ecc65d
   layers: !<Layers/267ee9a7-aff2-4f9d-9a49-f71214747d03>
     userLayers:
       - id: 1
@@ -2069,6 +2070,22 @@
     - !<own> bf2095b6-c6f8-48c8-b840-e0a6cec0dc99
   Components:
     []
+- !<ScriptComponent/596bba3f-fd2f-4de4-91e5-3325e5e7e6e7>
+  PrefabRemaps:
+    []
+  Name: RawprintLeafIndex
+  Enabled: true
+  ScriptAsset: !<reference> 28a659f7-6f19-4611-9c22-889ed9e3e828
+  ScriptInputsDefault:
+    {}
+  ScriptTypesDefault:
+    {}
+  ScriptInputs:
+    "":
+      {}
+  ScriptTypes:
+    "":
+      {}
 - !<SceneObject/59acb78d-9bb5-48a6-99ca-d8cdfb6d7a7a>
   PrefabRemaps:
     []
@@ -2124,6 +2141,21 @@
   ScriptTypes:
     "":
       {}
+- !<SceneObject/5d737f2d-0c7b-4ae8-b9f1-27f662ecc65d>
+  PrefabRemaps:
+    []
+  Name: LeafIndex
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 596bba3f-fd2f-4de4-91e5-3325e5e7e6e7
 - !<RenderMeshVisual/5f100433-b113-4597-b3d4-067a4326f912>
   PrefabRemaps:
     []
