@@ -1,0 +1,47 @@
+- !<AssetImportMetadata/2b9fd857-0f9b-4630-a050-6ed370c7bdb3>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 3ebcecf8-7a9b-4005-9894-c9c4e7285c67
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 3ebcecf8-7a9b-4005-9894-c9c4e7285c67
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> ae084942-092a-41c1-b43f-8cf2cf5a76b4
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/ae084942-092a-41c1-b43f-8cf2cf5a76b4>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: d46a6f90-8321-4758-bcde-393e02e3ce6c
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    contactCm: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - contactCm: 1.500000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @input float contactCm = 1.5 {"hint":"Fingertip-to-surface distance that counts as a touch (cm)", "widget":"slider", "min":0.5, "max":4, "step":0.1}'

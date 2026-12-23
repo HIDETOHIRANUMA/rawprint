@@ -1,0 +1,62 @@
+- !<AssetImportMetadata/287943f8-4aba-4b4f-9022-09bd20a47d30>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 2e9b8af4-7bad-4504-9f18-dc857454d371
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 2e9b8af4-7bad-4504-9f18-dc857454d371
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 0b6b0053-44ba-40b5-920a-292748851715
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/0b6b0053-44ba-40b5-920a-292748851715>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 312d327c-4c95-4b6b-8194-b060275f4e90
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    amberColor: false
+    dimOpacity: false
+    greenColor: false
+    labelText: false
+    rawColor: false
+    textHeightCm: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - labelText: SAFE
+      greenColor: !<Vec4> {x: 0.356900, y: 0.878400, z: 0.541200, w: 1.000000}
+      amberColor: !<Vec4> {x: 1.000000, y: 0.702000, z: 0.251000, w: 1.000000}
+      rawColor: !<Vec4> {x: 1.000000, y: 0.309800, z: 0.545100, w: 1.000000}
+      textHeightCm: 1.500000
+      dimOpacity: 0.400000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @input string labelText = "SAFE" {"hint":"Word on the label; the brief says SAFE"}'
+    - '// @input vec4 greenColor = {0.3569,0.8784,0.5412,1} {"hint":"Safe: ready-to-eat green", "widget":"color"}'
+    - '// @input vec4 amberColor = {1,0.702,0.251,1} {"hint":"Raw hands near the bowl: warning amber", "widget":"color"}'
+    - '// @input vec4 rawColor = {1,0.3098,0.5451,1} {"hint":"Raw hands touched the bowl: raw pink until that print is wiped", "widget":"color"}'
+    - '// @input float textHeightCm = 1.5 {"hint":"Text height in cm, em square", "widget":"slider", "min":0.5, "max":4, "step":0.1}'
+    - '// @input float dimOpacity = 0.4 {"hint":"Green label opacity while cooking; amber and raw pink stay at full brightness", "widget":"slider", "min":0.1, "max":1, "step":0.05}'

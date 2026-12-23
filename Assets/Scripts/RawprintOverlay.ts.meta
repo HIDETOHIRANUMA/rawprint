@@ -1,0 +1,113 @@
+- !<AssetImportMetadata/b2d9d1e0-a538-4223-be46-6117c823406a>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 1aaa944f-4e7b-4367-9a7d-374e861168c0
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 1aaa944f-4e7b-4367-9a7d-374e861168c0
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 8b227c8b-6e3b-4b28-97de-aa9e4a6a7f9f
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/8b227c8b-6e3b-4b28-97de-aa9e4a6a7f9f>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: ff0cc271-7194-4c7c-b5ec-ab866cb6b958
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    aimHighlight: false
+    camera: false
+    cleanCyan: false
+    dimOpacity: false
+    dottedPath: false
+    edgeArrow: false
+    edgeArrowLabel: false
+    edgeArrowShape: false
+    lightMaterial: false
+    printMaterial: false
+    prints: false
+    rawHandMark: false
+    rawPink: false
+    rawPrintOpacity: false
+    rawZone: false
+    rawZoneFrame: false
+    readyGreen: false
+    saladRing: false
+    saladZone: false
+    warningAmber: false
+    washRing: false
+    washZone: false
+    wipeFx: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - rawPink: !<Vec4> {x: 1.000000, y: 0.309800, z: 0.545100, w: 1.000000}
+      cleanCyan: !<Vec4> {x: 0.247100, y: 0.878400, z: 1.000000, w: 1.000000}
+      readyGreen: !<Vec4> {x: 0.356900, y: 0.878400, z: 0.541200, w: 1.000000}
+      warningAmber: !<Vec4> {x: 1.000000, y: 0.702000, z: 0.251000, w: 1.000000}
+      dimOpacity: 0.400000
+      rawPrintOpacity: 0.400000
+      camera: !<reference.Camera> 00000000-0000-0000-0000-000000000000
+      lightMaterial: !<reference.Material> 00000000-0000-0000-0000-000000000000
+      printMaterial: !<reference.Material> 00000000-0000-0000-0000-000000000000
+      rawZone: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      rawZoneFrame: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      washZone: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      washRing: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      saladZone: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      saladRing: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      prints: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      dottedPath: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      edgeArrow: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      edgeArrowShape: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      edgeArrowLabel: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      rawHandMark: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      aimHighlight: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      wipeFx: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @input vec4 rawPink = {1,0.3098,0.5451,1} {"widget":"color"}'
+    - '// @input vec4 cleanCyan = {0.2471,0.8784,1,1} {"widget":"color"}'
+    - '// @input vec4 readyGreen = {0.3569,0.8784,0.5412,1} {"widget":"color"}'
+    - '// @input vec4 warningAmber = {1,0.702,0.251,1} {"widget":"color"}'
+    - '// @input float dimOpacity = 0.4 {"widget":"slider", "min":0.1, "max":1, "step":0.05}'
+    - '// @input float rawPrintOpacity = 0.4 {"hint":"Prints while hands are raw; the brief allows 0.6 if prints vanish on the counter", "widget":"slider", "min":0.2, "max":1, "step":0.05}'
+    - // @input Component.Camera camera
+    - // @input Asset.Material lightMaterial
+    - // @input Asset.Material printMaterial
+    - // @input SceneObject rawZone
+    - // @input SceneObject rawZoneFrame
+    - // @input SceneObject washZone
+    - // @input SceneObject washRing
+    - // @input SceneObject saladZone
+    - // @input SceneObject saladRing
+    - // @input SceneObject prints
+    - // @input SceneObject dottedPath
+    - // @input SceneObject edgeArrow
+    - // @input SceneObject edgeArrowShape
+    - // @input SceneObject edgeArrowLabel
+    - // @input SceneObject rawHandMark
+    - // @input SceneObject aimHighlight
+    - // @input SceneObject wipeFx

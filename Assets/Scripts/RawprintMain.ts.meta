@@ -1,0 +1,101 @@
+- !<AssetImportMetadata/8665fccf-5d99-4246-8706-67f38e349284>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 530447b1-d5df-46aa-8774-e4b681e07e66
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 530447b1-d5df-46aa-8774-e4b681e07e66
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 9b2213ee-962d-4b99-9e9b-657e9b913127
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/9b2213ee-962d-4b99-9e9b-657e9b913127>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: bdb4ba73-2ea9-4f12-a0c8-b261b7731e4e
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    audio: false
+    camera: false
+    clearCardSeconds: false
+    countTag: false
+    debugColliders: false
+    deviceSource: false
+    edgeArrowLabel: false
+    kitchenClearCard: false
+    overlay: false
+    previewKitchenRoot: false
+    previewSource: false
+    printDedupeCm: false
+    rawZoneLabel: false
+    rubTravelCm: false
+    saladGuardCm: false
+    saladRingLabel: false
+    setupHint: false
+    washDurationSeconds: false
+    wipeHoldSeconds: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - washDurationSeconds: !<float> 20.000000
+      saladGuardCm: !<float> 15.000000
+      printDedupeCm: 2.500000
+      rubTravelCm: !<float> 4.000000
+      wipeHoldSeconds: !<float> 1.000000
+      clearCardSeconds: !<float> 6.000000
+      debugColliders: false
+      previewSource: !<MappingBased.AssignableType_1> 00000000-0000-0000-0000-000000000000
+      deviceSource: !<MappingBased.AssignableType_2> 00000000-0000-0000-0000-000000000000
+      previewKitchenRoot: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      overlay: !<MappingBased.AssignableType_3> 00000000-0000-0000-0000-000000000000
+      audio: !<MappingBased.AssignableType_4> 00000000-0000-0000-0000-000000000000
+      camera: !<reference.Camera> 00000000-0000-0000-0000-000000000000
+      setupHint: !<MappingBased.AssignableType_5> 00000000-0000-0000-0000-000000000000
+      rawZoneLabel: !<MappingBased.AssignableType_6> 00000000-0000-0000-0000-000000000000
+      saladRingLabel: !<MappingBased.AssignableType_7> 00000000-0000-0000-0000-000000000000
+      countTag: !<MappingBased.AssignableType_8> 00000000-0000-0000-0000-000000000000
+      edgeArrowLabel: !<MappingBased.AssignableType_9> 00000000-0000-0000-0000-000000000000
+      kitchenClearCard: !<MappingBased.AssignableType_10> 00000000-0000-0000-0000-000000000000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @input float washDurationSeconds = 20 {"hint":"Seconds the wash ring must be held to clean the hands (brief: 20)", "widget":"slider", "min":5, "max":60, "step":1}'
+    - "// @input float saladGuardCm = 15 {\"hint\":\"Raw hands this close (cm) to the bowl's rim turn the salad ring amber (brief: 15)\", \"widget\":\"slider\", \"min\":5, \"max\":40, \"step\":0.5}"
+    - '// @input float printDedupeCm = 2.5 {"hint":"A touch this close (cm) to an unwiped print adds no new print (brief: 2.5)", "widget":"slider", "min":0.5, "max":10, "step":0.5}'
+    - '// @input float rubTravelCm = 4 {"hint":"Pinch travel (cm) across a print that counts as a rub and wipes it (brief: 4)", "widget":"slider", "min":1, "max":10, "step":0.5}'
+    - '// @input float wipeHoldSeconds = 1 {"hint":"Seconds of pinch-and-hold on a print that wipe it (brief: 1)", "widget":"slider", "min":0.3, "max":3, "step":0.1}'
+    - '// @input float clearCardSeconds = 6 {"hint":"Seconds the Kitchen clear card stays up (brief: 6)", "widget":"slider", "min":2, "max":15, "step":0.5}'
+    - // @input bool debugColliders
+    - // @input AssignableType_1 previewSource
+    - // @input AssignableType_2 deviceSource
+    - // @input SceneObject previewKitchenRoot
+    - // @input AssignableType_3 overlay
+    - // @input AssignableType_4 audio
+    - // @input Component.Camera camera
+    - // @input AssignableType_5 setupHint
+    - // @input AssignableType_6 rawZoneLabel
+    - // @input AssignableType_7 saladRingLabel
+    - // @input AssignableType_8 countTag
+    - // @input AssignableType_9 edgeArrowLabel
+    - // @input AssignableType_10 kitchenClearCard

@@ -1,0 +1,62 @@
+- !<AssetImportMetadata/ba6050db-b76a-4862-8f3c-7daee4e3efa6>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> e7665994-b507-4ace-ae5f-00e2c92d2916
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> e7665994-b507-4ace-ae5f-00e2c92d2916
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 236b4557-f1d4-400d-82cc-067f587952b7
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/236b4557-f1d4-400d-82cc-067f587952b7>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 57496d6e-8f73-483d-a038-c447d7e6a30c
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    kitchenClearChord: false
+    offViewPing: false
+    saladChime: false
+    sfxVolume: false
+    washCompleteTone: false
+    wipeTick: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - sfxVolume: 0.500000
+      saladChime: !<reference.AudioTrackAsset> 00000000-0000-0000-0000-000000000000
+      offViewPing: !<reference.AudioTrackAsset> 00000000-0000-0000-0000-000000000000
+      washCompleteTone: !<reference.AudioTrackAsset> 00000000-0000-0000-0000-000000000000
+      wipeTick: !<reference.AudioTrackAsset> 00000000-0000-0000-0000-000000000000
+      kitchenClearChord: !<reference.AudioTrackAsset> 00000000-0000-0000-0000-000000000000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @input float sfxVolume = 0.5 {"widget":"slider", "min":0, "max":1, "step":0.05}'
+    - '// @input Asset.AudioTrackAsset saladChime {"hint":"Assets/GeneratedSFX/SaladChime.wav"}'
+    - '// @input Asset.AudioTrackAsset offViewPing {"hint":"Assets/GeneratedSFX/OffViewPing.wav"}'
+    - '// @input Asset.AudioTrackAsset washCompleteTone {"hint":"Assets/GeneratedSFX/WashCompleteTone.wav"}'
+    - '// @input Asset.AudioTrackAsset wipeTick {"hint":"Assets/GeneratedSFX/WipeTick.wav"}'
+    - '// @input Asset.AudioTrackAsset kitchenClearChord {"hint":"Assets/GeneratedSFX/KitchenClearChord.wav"}'

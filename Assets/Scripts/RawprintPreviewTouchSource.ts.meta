@@ -1,0 +1,60 @@
+- !<AssetImportMetadata/1a2dbd76-7ca6-471c-8555-40f09afd98e1>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> dcb26802-9b22-4634-a5fe-98b61d3c3a62
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> dcb26802-9b22-4634-a5fe-98b61d3c3a62
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 5f773e7e-b4a1-455c-a1e7-e2c5d6527ade
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/5f773e7e-b4a1-455c-a1e7-e2c5d6527ade>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: e7d0e8bd-78f5-46c5-8f4d-6a89835b1d3d
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    aimPlaneY: false
+    rawZoneAnchor: false
+    saladAnchor: false
+    targets: false
+    washSpotAnchor: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - aimPlaneY: !<float> -70.000000
+      targets: !<reference.SceneObject[]>
+        []
+      rawZoneAnchor: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      washSpotAnchor: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+      saladAnchor: !<reference.SceneObject> 00000000-0000-0000-0000-000000000000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @input float aimPlaneY = -70 {"hint":"Worktop top (world cm), used when the aim ray hits no collider", "widget":"spinbox", "min":-200, "max":200, "step":0.5}'
+    - "// @input SceneObject[] targets {\"hint\":\"The 9 <Name>Target objects; touch id = name without 'Target'\"}"
+    - // @input SceneObject rawZoneAnchor
+    - // @input SceneObject washSpotAnchor
+    - // @input SceneObject saladAnchor

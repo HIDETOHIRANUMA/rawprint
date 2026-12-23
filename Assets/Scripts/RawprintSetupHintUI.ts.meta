@@ -1,0 +1,56 @@
+- !<AssetImportMetadata/aef4a2ea-d8d0-477b-9805-0df13b3980b8>
+  ImportedAssetIds:
+    TypeScriptAsset: !<reference> 9568e023-4750-4ea7-886f-e5de72125966
+  ImporterName: TypeScriptAssetImporter
+  PrimaryAsset: !<reference> 9568e023-4750-4ea7-886f-e5de72125966
+  PackageType: NotAPackage
+  LegacyPackagePolicy: ~
+  ExtraData:
+    {}
+  AssetDataMap:
+    TypeScriptAsset: !<own> 42ea7fbb-ee76-48b6-b07b-0d714ad97607
+  DependentFiles:
+    []
+  ImporterSettings: !<AssetImporterSettings>
+    {}
+  CompressionSettings: !<own> 00000000-0000-0000-0000-000000000000
+- !<TypeScriptAssetData/42ea7fbb-ee76-48b6-b07b-0d714ad97607>
+  SvgIcon: ""
+  SetupScript:
+    code: ""
+  Description: ""
+  VersionMajor: 0
+  VersionMinor: 0
+  VersionPatch: 0
+  VersionPrerelease: ""
+  UpdateOrder: 0
+  RunInEditor: false
+  ComponentUid: 9b47a828-ffde-45bb-b992-297f6dc04851
+  ExportUid: 00000000-0000-0000-0000-000000000000
+  PackagePolicy: CanBeUnpacked
+  ScriptInputsHidden:
+    hintText: false
+    outlineColor: false
+    textColor: false
+    textHeightCm: false
+  ScriptTypesHidden:
+    {}
+  ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
+  DeclarationFile: !<reference> 00000000-0000-0000-0000-000000000000
+  Tags:
+    []
+  Attachments:
+    []
+  DefaultScriptInputs:
+    - hintText: "Pinch the board, the faucet and the bowl"
+      textColor: !<Vec4> {x: 0.956900, y: 0.968600, z: 0.980400, w: 1.000000}
+      outlineColor: !<Vec4> {x: 0.247100, y: 0.878400, z: 1.000000, w: 1.000000}
+      textHeightCm: 1.500000
+  ScriptTypes:
+    -
+      {}
+  InputLines:
+    - '// @input string hintText = "Pinch the board, the faucet and the bowl" {"hint":"The one line of the setup hint"}'
+    - '// @input vec4 textColor = {0.9569,0.9686,0.9804,1} {"hint":"Text fill colour (brief near-white #F4F7FA)", "widget":"color"}'
+    - '// @input vec4 outlineColor = {0.2471,0.8784,1,1} {"hint":"Thin outline colour (brief clean cyan #3FE0FF)", "widget":"color"}'
+    - '// @input float textHeightCm = 1.5 {"hint":"Text height in cm, the em height (brief 1.5)", "widget":"slider", "min":0.5, "max":4, "step":0.1}'
