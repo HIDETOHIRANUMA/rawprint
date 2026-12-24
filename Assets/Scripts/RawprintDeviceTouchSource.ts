@@ -8,7 +8,8 @@
  *           point and normal, one hand at a time. The begin, and the updates while the rest of the
  *           hand is still landing, carry the marks of every finger and the palm that are down on that
  *           surface (Core/RawprintGrip). Hand points = index tips; tip points = the five fingertips
- *           of each tracked hand (the overlay draws the raw glow on them).
+ *           of each tracked hand (the overlay draws the raw glow on them). Real hands hide the light
+ *           behind them: InteractionKit's own hand mesh, black on glasses and so not seen, drawn first.
  * Inputs:   contactCm (number, cm) — fingertip-to-surface distance that counts as a touch.
  * Must not: touch the overlay, UI or rules (it only calls the listener it is handed); read hands in
  *           onAwake; require WorldQueryModule at module top level; throw when World Query is missing
@@ -20,6 +21,7 @@ import { handMarks } from "./Core/RawprintGrip";
 import type { FingerPose } from "./Core/RawprintGrip";
 import type { Mark } from "./Core/RawprintRules";
 import { IK } from "InteractionKit.lspkg/IK";
+import { HandMeshType } from "InteractionKit.lspkg/Components/Interaction/HandVisual/HandVisual";
 
 type IKHand = NonNullable<ReturnType<typeof IK.HandInputData.getHand>>;
 /** One hand's hit-test bookkeeping: one request in flight at most; a newer `req` makes older answers stale. */
@@ -31,6 +33,7 @@ const MIN_DIR_CM = 1e-3; // a shorter tip-to-joint segment gives no usable finge
 const STALE_SEC = 1.0; // a hit test still unanswered after this long is abandoned
 const LANDING_SEC = 0.4; // the other fingers of a hand land within this long of the first
 const MARK_SLACK_CM = 0.7; // they count as down a little farther off than the touching index tip
+const HAND_RENDER_ORDER = -10; // before the Lens's light: a hand hides what is behind it, never the glow on its own fingertips
 
 function copyVec(v: vec3): vec3 { return new vec3(v.x, v.y, v.z); }
 function newProbe(): HandProbe { return { pending: false, req: 0, since: 0, tip: vec3.zero() }; }
@@ -45,6 +48,7 @@ export class RawprintDeviceTouchSource extends BaseScriptComponent implements Ra
   private listener: ((e: RawprintTouchEvent) => void) | null = null;
   private hands: IKHand[] = []; // [left, right] once InteractionKit answers
   private handsWarned = false;
+  private covered = false; // the hand meshes were asked for
   private session: HitTestSession | null = null;
   private sessionFailed = false;
   private updateEvt: UpdateEvent | null = null;
@@ -67,6 +71,7 @@ export class RawprintDeviceTouchSource extends BaseScriptComponent implements Ra
     if (active === this.active) return;
     this.active = active;
     if (active) {
+      this.coverWithHands();
       if (this.ensureSession()) this.runSession(true);
     } else {
       this.runSession(false);
@@ -117,6 +122,18 @@ export class RawprintDeviceTouchSource extends BaseScriptComponent implements Ra
       this.handsWarned = true;
     }
     return this.hands;
+  }
+
+  /** Loads InteractionKit's hand meshes once; they come with a render order after everything else. */
+  private coverWithHands(): void {
+    if (this.covered) return;
+    for (const h of this.resolveHands()) {
+      const visuals = h.getHandVisuals();
+      if (!visuals) continue;
+      this.covered = true;
+      visuals.onReady.add(() => { if (visuals.handMeshFull) visuals.handMeshFull.setRenderOrder(HAND_RENDER_ORDER); });
+      visuals.meshType = HandMeshType.Full;
+    }
   }
 
   /** Creates the hit-test session on the first activation; any failure leaves the source inert. */
