@@ -136,3 +136,35 @@ This part is for you, after CLAD finishes.
 5. **Label what you know.** Write "logic proven" next to anything the tests and preview show working, and "feel unproven" next to anything only real glasses could tell you (comfort over time, real hand tracking, real recognition).
 6. **Fix with design notes, not code.** Tell your agent what to change in design terms, for example: "Move the step card 15 cm lower and next to the pan. Make the Next button twice as big. Re-run the tests." If a fix takes under a minute, like nudging a panel, do it yourself in the scene.
 7. **Submit.** Record a video under 3 minutes of your Lens in the preview, public on YouTube. Make your repo public with your Lens Studio project and this `devpost/` folder. Details are on the hackathon site: https://learn-specs.devpost.com/resources
+
+## What changed while building
+The brief above is as I approved it. These are the places where the build taught me something better, and why.
+
+**Prints and hands**
+- A print is no longer one 2.5 cm fingertip. It is the marks of the fingers that touched: a tap leaves one fingertip, a grip leaves thumb and fingers around the thing, a lean leaves the whole hand. One round dot read as a sticker. A hand reads as "I did that".
+- Prints glow at 80 percent while hands are raw, not 40. At 40 they vanished on the counter in the preview.
+- On the glasses the raw glow sits on every fingertip. In the preview it stays at the one point the mouse aims at.
+
+**The reveal**
+- Prints light up one after another behind a traveling point of light, instead of all at once. The light runs at 80 cm per second, but never takes less than 2 seconds or more than 6, a pace the eye can follow.
+- Every print rings the next note of one scale. You hear how many there are before you have looked at them all, and you hear each note again when you wipe that print.
+- A lit print stands in a slow, soft ring, so it can be found from across the kitchen.
+
+**Words**
+- The frame around the salad says "Ready to eat" and changes to "Wash first". "SAFE" is gone: the Lens cannot know that.
+- "RAW" became "Raw", and the setup hint uses "Touch", the word for what the hand does.
+- The wash ring got a sign beside the sink with one big number. Counting ticks on a ring was hard while washing.
+- All words are near-white light in one typeface, plain text without UI Kit panels. The panels and boxes of the first build looked like gray fog in the preview's device display.
+
+**Comfort and rules**
+- Zones you are not using dim to about half.
+- Once amber, the salad ring lets go at 16 cm, not 15, so a hand resting on the line does not make it flicker.
+- The warning chime also plays when clean hands touch a print that was never wiped. That is the moment people get wrong.
+- The off-view badge is solid, shows "+N", and stays inside the display while the head turns.
+- "Kitchen clear" appears in front of where you look, not over the sink.
+- As planned, on a device the ring counts the time both hands are over the sink. In the preview you still press and hold.
+- On a device a real hand now hides the light behind it, so a print on the handle does not shine through your fingers.
+
+**Stand-in kitchen**
+- It is now a model of one real-looking kitchen with its light baked in, in place of separate generated objects, so the prints sit on believable surfaces. The pepper mill and the towel are part of it.
+- The counter is a mid-dark stone. On the light stone in the brief the pink was weak.
