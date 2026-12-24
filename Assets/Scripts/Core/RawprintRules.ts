@@ -86,7 +86,7 @@ export interface RawprintRulesConfig {
   clearDelaySeconds: number; // 0
   pathDrawSeconds: number; // 2: the shortest time the trail takes to run through the prints
   pathDrawSecondsMax: number; // 6: the longest
-  pathCmPerSecond: number; // 80: a longer trail runs no faster than this, so an eye can follow it
+  pathCmPerSecond: number; // 80: the pace between those two, slow enough for the eye to follow
   pathFadeSeconds: number; // 1
   washRingRadiusCm: number; // 20
   washByHandsOver: boolean; // false; true on the device route

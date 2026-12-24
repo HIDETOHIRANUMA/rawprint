@@ -787,3 +787,47 @@ test("the line at the sink: nothing, seconds to wash, the countdown, spots to wi
   assert.equal(line(), "hidden 0", "the card says the rest");
   assert.equal(r.getState().card.visible, true);
 });
+
+// --- 29 ------------------------------------------------------------------------------------
+test("a wash that ends with a hand still at the salad turns the ring green again, and that is no save", () => {
+  const r = cooking();
+  tap(r, "CuttingBoard", BOARD, 10);
+  r.setHandPoints([add(BOWL, 14 + 10, 0, 0)], 11);
+  assert.equal(r.getState().saladRing, "amber");
+  const ev = holdWash(r, 20, 20);
+  assert.equal(find(ev, "saladSafe").saved, false);
+  const s = r.getState();
+  assert.equal(s.hand, "clean");
+  assert.equal(s.saladRing, "green");
+  assert.equal(s.saladSaves, 0);
+});
+
+// --- 30 ------------------------------------------------------------------------------------
+test("without a head position the badge points to the oldest print out of view", () => {
+  const r = cooking();
+  tap(r, "CuttingBoard", BOARD, 10);
+  tap(r, "SaltShaker", SALT, 11);
+  tap(r, "Towel", TOWEL, 12);
+  tap(r, "FridgeHandle", FRIDGE_HANDLE, 13, null, FRONT);
+  holdWash(r, 20, 20);
+  r.update(41, null, (p) => p.x <= 100);
+  const arrow = r.getState().arrow;
+  assert.equal(arrow.count, 2);
+  assert.equal(arrow.target?.targetId, "Towel");
+});
+
+// --- 31 ------------------------------------------------------------------------------------
+test("a touch on a print that is already gone does nothing, with raw hands or clean ones", () => {
+  const r = cooking();
+  tap(r, "CuttingBoard", BOARD, 10);
+  tap(r, "SaltShaker", SALT, 11);
+  tap(r, "Phone", PHONE, 12);
+  holdWash(r, 20, 20);
+  const gone = printIdAt(r, "SaltShaker");
+  assert.equal(find(rub(r, gone, SALT, 45), "printWiped").print.id, gone);
+  assert.deepEqual(tap(r, RAWPRINT_TARGETS.printPrefix + gone, SALT, 50), []);
+  assert.equal(r.getState().hand, "clean");
+  tap(r, "CuttingBoard", BOARD, 55);
+  assert.deepEqual(tap(r, RAWPRINT_TARGETS.printPrefix + gone, SALT, 56), []);
+  assert.equal(r.getState().unwipedCount, 1);
+});
