@@ -103,7 +103,7 @@ test("1. every thing: one mark or more, well formed, the first one at the touch,
   }
 });
 
-test("2. a hand on the worktop: four whole fingers, the thumb on its left, the palm behind them, no finger over another", () => {
+test("2. a hand on the counter: four whole fingers, the thumb on its left, the palm behind them, no finger over another", () => {
   const t = target("Worktop");
   const eye = eyeOf(t);
   const r = touch(t, v(-22, 0, -6)); // beside the board
@@ -130,7 +130,7 @@ test("2. a hand on the worktop: four whole fingers, the thumb on its left, the p
   }
 });
 
-test("3. near the sink and the worktop's edge a hand keeps only what is on it", () => {
+test("3. near the sink and the counter's edge a hand keeps only what is on it", () => {
   const t = target("Worktop");
   const h = t.holes![0];
   const beside = touch(t, v(h.x - h.width / 2 - 2, 0, h.z)); // left of the sink
@@ -176,7 +176,7 @@ test("5. the fridge handle: four fingers around the bar, one above the other", (
   for (const m of r.marks) assert.ok(m.axis && m.axis.y === 1 && Math.abs(m.radiusCm - 1.05) < 1e-9);
 });
 
-test("6. the tap lever: two fingertips side by side across it; a bent faucet and a tap on the phone: one", () => {
+test("6. the faucet lever: two fingertips side by side across it; a bent faucet and a tap on the phone: one", () => {
   const lever = target("FaucetLever");
   const r = touch(lever, v(9, 10.3, 1.2)); // on the lever's long piece
   assert.equal(r.marks.length, 2);

@@ -21,7 +21,7 @@ Plan: [`devpost/design-brief.md`](devpost/design-brief.md)
 3. **Get warned.** Bring raw hands within 15 cm of the salad and its ring turns amber with a chime, before you touch it.
 4. **Wash.** A ring around the sink counts 20 seconds. It only counts while your hands are over the sink.
 5. **See it all.** When the ring is full, a point of light runs along the path your hands took and the prints light up one by one, in the order you made them. Each one rings the next note of a scale. A small “+3” badge counts the prints outside your view and points to the nearest one.
-6. **Wipe.** Rub a print and it turns from pink to cyan and goes. Just touch one with clean hands, like the faucet you opened with raw ones, and you are raw again.
+6. **Wipe.** Rub a print and it turns from pink to cyan and goes. Just touch one with clean hands, like the faucet you turned on with raw ones, and you are raw again.
 7. **Kitchen clear.** A card counts the spots wiped, the salads saved and the seconds washed.
 
 <table>
@@ -75,14 +75,14 @@ I had no SPECS device. Anything that only real glasses can tell is marked as suc
 node --test tests/*.test.ts
 ```
 
-64 tests, no packages to install (Node 24 runs the TypeScript directly). They cover every rule, the shapes of the prints, how prints bend around handles and mills, and that the layout in the code matches the measurements of the kitchen model.
+64 tests, no packages to install (Node 24 runs the TypeScript directly, and so does Node 22 from 22.18 on). They cover every rule, the shapes of the prints, how prints bend around handles and mills, and that the layout in the code matches the measurements of the kitchen model.
 
 Nine LEAF scenarios (`tests/leaf/`), one for each done criterion of the brief, drove the Lens in the Lens Studio preview. All nine pass. Snap's LEAF package is not part of the project, so that it opens without extra permissions. To run the scenarios again, install LEAF and move the folder to `Assets/Tests/Leaf`.
 
 ## How the video was made
 
-- **The wearer's view** is a rendered scene: kitchen, hands and water come from Blender. The light on top is drawn by the Lens's own scripts, one frame at a time. For that they ran in a browser, on a small stand-in for the engine, and the touches were handed to them from the same performance the hands follow.
-- **The preview part** is the Lens running in Lens Studio. So that the take could be repeated, a script moves the head and the pointer, through the Interaction Kit's own mouse interactor, and steps the Lens's clock from frame to frame. Everything that follows from a touch is the Lens. The 20 seconds at the sink are cut out there.
+- **The wearer's view** is a rendered scene: kitchen, hands and water come from Blender. The light on top is drawn by the Lens's own scripts, one frame at a time. For that they ran in a browser, on a small stand-in for the engine, and the touches were handed to them from the same performance the hands follow. The captions, the list at the bottom left and the cards in between belong to the film.
+- **The preview part** is the Lens running in Lens Studio. So that the take could be repeated, a script moves the head and the pointer, through the Interaction Kit's own mouse interactor, and steps the Lens's clock from frame to frame. That script, [`tools/RawprintPlayback.ts`](tools/RawprintPlayback.ts), sits on the object “FilmPlayback” you can see in the Lens Studio window. It is not part of the Lens. Everything that follows from a touch is. The 20 seconds at the sink are cut out there.
 - In the wearer's view the first wash is shown about 3 times faster, the second one about 12 times.
 - The Lens counts the rub of a hand. The paper towel is just good manners.
 

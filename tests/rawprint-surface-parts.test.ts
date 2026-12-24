@@ -260,7 +260,7 @@ function pinchAt(t: KitchenTouchable): Vec3 {
   return add(t.collider.centre || v(0, 0, 0), PINCH_OFFSET);
 }
 
-test("6. a pinch at each shaped thing's collider centre: the print lies on a visible part, facing the camera, where the collider alone would leave it in the air", () => {
+test("6. a pinch at each shaped thing's collider center: the print lies on a visible part, facing the camera, where the collider alone would leave it in the air", () => {
   for (const name of ["FaucetLeverTarget", "FaucetTarget", "FridgeHandleTarget", "SaltShakerTarget", "PepperMillTarget"]) {
     const t = thin(name);
     const parts = t.surfaceParts!;

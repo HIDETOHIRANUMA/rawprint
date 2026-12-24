@@ -132,7 +132,7 @@ test("2. every target stands where the kitchen model has it, turned the same way
   assert.equal(KITCHEN_LAYOUT.touchables.filter((t) => MODEL_NAME[t.id]).length, 9);
 });
 
-test("3. the worktop has the sink's hole; the anchors sit on the board, at the sink's rim and at the bowl's rim", () => {
+test("3. the counter has the sink's hole; the anchors sit on the board, at the sink's rim and at the bowl's rim", () => {
   const top = find(KITCHEN_LAYOUT, "WorktopTarget");
   assert.equal(top.position.y, at("Board").y, "the worktop is what the board lies on");
   const c = top.collider;
