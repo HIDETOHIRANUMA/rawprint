@@ -138,7 +138,7 @@ This part is for you, after CLAD finishes.
 7. **Submit.** Record a video under 3 minutes of your Lens in the preview, public on YouTube. Make your repo public with your Lens Studio project and this `devpost/` folder. Details are on the hackathon site: https://learn-specs.devpost.com/resources
 
 ## What changed while building
-The brief above is as I approved it. These are the places where the build taught me something better, and why.
+The brief above has not changed since the first commit, before there was any code. These are the places where the build taught me something better, and why.
 
 **Prints and hands**
 - A print is no longer one 2.5 cm fingertip. It is the marks of the fingers that touched: a tap leaves one fingertip, a grip leaves thumb and fingers around the thing, a lean leaves the whole hand. One round dot read as a sticker. A hand reads as "I did that".

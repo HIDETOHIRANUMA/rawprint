@@ -2,11 +2,15 @@
 
 **See what raw hands touch.** A Lens for SPECS.
 
+![The Lens in the Lens Studio preview: a touched salt shaker, a phone and the counter keep pink prints. After the wash the prints light up one by one along the path the hands took.](docs/loop.webp)
+
+*Recorded in the Lens Studio preview. The 20 seconds at the sink are cut out.*
+
 You handle raw chicken, then reach for the salt, your phone, the fridge. Nothing looks different, so nothing gets wiped. Rawprint makes those touches visible: once your hands meet raw meat, everything you touch keeps your fingerprints, right on the real thing, until you wash your hands and wipe them away.
 
 It is for anyone who cooks at home. In a USDA study reported in 2019, 31 percent of the home cooks who did *not* rinse their raw chicken still got bacteria from it onto their salad. The study points to poor handwashing, and to contaminated sinks and utensils.
 
-Video: _link_ · Plan: [`devpost/design-brief.md`](devpost/design-brief.md)
+Plan: [`devpost/design-brief.md`](devpost/design-brief.md)
 
 ## One loop, start to finish
 
@@ -17,6 +21,21 @@ Video: _link_ · Plan: [`devpost/design-brief.md`](devpost/design-brief.md)
 5. **See it all.** When the ring is full, a point of light runs along the path your hands took and the prints light up one by one, in the order you made them. Each one rings the next note of a scale. A small “+3” badge counts the prints outside your view and points to the nearest one.
 6. **Wipe.** Rub a print and it turns from pink to cyan and goes. Just touch one with clean hands, like the faucet you opened with raw ones, and you are raw again.
 7. **Kitchen clear.** A card counts the spots wiped, the salads saved and the seconds washed.
+
+<table>
+<tr>
+<td width="33%"><img src="docs/prints.jpg" alt="A pink handprint on the counter, between the salad and the raw chicken"><br>A touch leaves a print</td>
+<td width="33%"><img src="docs/warning.jpg" alt="The ring around the salad is amber and says Wash first"><br>15 cm from the salad</td>
+<td width="33%"><img src="docs/wash.jpg" alt="A ring around the sink counts down, 12 seconds to go"><br>20 seconds over the sink</td>
+</tr>
+<tr>
+<td width="33%"><img src="docs/reveal.jpg" alt="Prints glow along a dotted path, a badge says plus 2"><br>Every touch, in order</td>
+<td width="33%"><img src="docs/wipe.jpg" alt="A handprint turns from pink to cyan while it is rubbed"><br>Rub it and it goes</td>
+<td width="33%"><img src="docs/clear.jpg" alt="A card says Kitchen clear: 6 spots wiped, 1 salad saved, 20 seconds washed"><br>Kitchen clear</td>
+</tr>
+</table>
+
+All pictures on this page come from the Lens Studio preview.
 
 Rawprint tracks touch, not bacteria. It cannot see germs and never says that something is safe.
 
@@ -67,7 +86,7 @@ Nine LEAF scenarios (`tests/leaf/`), one for each done criterion of the brief, d
 
 ## How it is built
 
-- **Planned** with the Devpost `plan-lens` skill. The brief came first and was approved before any code. What changed while building is listed at its end.
+- **Planned** with the Devpost `plan-lens` skill. The brief is in the first commit of this repo, before any code. What changed while building is listed at its end.
 - **Built** by a coding agent with Snap's CLAD plugin, through the Lens Studio MCP server.
 - `Assets/Scripts/Core/` holds the rules as plain TypeScript with no Lens Studio imports, so Node can test them. `RawprintRules` takes touches in and gives events out.
 - `RawprintTouchSource` is the seam between preview and device: the same events, from a mouse or from two hands.
