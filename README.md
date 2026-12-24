@@ -8,7 +8,7 @@
 
 **[Try it in your browser](https://hidetohiranuma.github.io/rawprint/)**: no glasses and no Lens Studio needed. The Lens's own scripts run there, on a small stand-in for the engine ([`web/`](web)).
 
-You handle raw chicken, then reach for the salt, your phone, the fridge. Nothing looks different, so nothing gets wiped. Rawprint makes those touches visible: once your hands meet raw meat, everything you touch keeps your fingerprints, right on the real thing, until you wash your hands and wipe them away.
+You handle raw chicken, then reach for the salt, your phone, the fridge. Nothing looks different, so nothing gets wiped. Rawprint makes those touches visible: once your hands meet raw meat, everything you touch keeps your fingerprints, right on the real thing, until you wash your hands and wipe the prints away.
 
 It is for anyone who cooks at home. In a USDA study reported in 2019, 31 percent of the home cooks who did *not* rinse their raw chicken still got bacteria from it onto their salad. The study points to poor handwashing, and to contaminated sinks and utensils.
 
@@ -102,4 +102,4 @@ Nine LEAF scenarios (`tests/leaf/`), one for each done criterion of the brief, d
 - Typeface: Rubik, SIL Open Font License (`Assets/Fonts/OFL.txt`).
 - Spectacles Interaction Kit (`InteractionKit`) by Snap, installed through Lens Studio. The scenarios ran on LEAF, also by Snap.
 - [three.js](https://threejs.org) (MIT) draws the browser version.
-- Kitchen, textures and sounds were made for this project. The hands in the video are based on MakeHuman (CC0).
+- Kitchen, textures, sounds and the music of the video were made for this project. The hands in the video are based on MakeHuman (CC0).
