@@ -24,6 +24,9 @@ const NEAREST_CM = 50;
 const TURN_DEG_PER_S = 48;
 const LIMIT = { left: 62, right: 78, down: 24, up: 42 };
 const LONGEST_FRAME_S = 0.05;
+/** A machine that needs longer than this for a frame gets fewer pixels to draw, down to FEWEST_PIXELS per CSS pixel. */
+const SLOW_FRAME_S = 1 / 27;
+const FEWEST_PIXELS = 0.8;
 const FAST = 4;
 
 const $ = (id) => document.getElementById(id);
@@ -205,9 +208,10 @@ let started = false;
 let opened = 0;
 let last = 0;
 const born = performance.now();
+let ratio = Math.min(2, devicePixelRatio || 1);
+let slowFor = 0;
 
 function resize() {
-  const ratio = Math.min(2, devicePixelRatio || 1);
   if (!started) cover.layout(innerWidth, innerHeight, Math.min(1.5, ratio), [...$('welcome').children].map((e) => e.getBoundingClientRect()).filter((b) => b.width));
   if (renderer) {
     renderer.setPixelRatio(ratio);
@@ -221,11 +225,13 @@ addEventListener('resize', resize);
 
 function frame(now) {
   requestAnimationFrame(frame);
-  const dt = Math.min(LONGEST_FRAME_S, (now - last) / 1000);
+  const passed = (now - last) / 1000;
+  const dt = Math.min(LONGEST_FRAME_S, passed);
   last = now;
   if (opened < 1) cover.draw((now - born) / 1000);
   if (!ready || !started) return;
   if (opened < 1) open(dt);
+  else keepUp(Math.min(0.4, passed)); // a page that was in the background is not a slow machine
   head.update(dt, pointer);
   aim();
   const washing = lens.washHeldSeconds > 0 && lens.handState === 'raw';
@@ -233,6 +239,15 @@ function frame(now) {
   placeEar(headTransform());
   paint(renderer);
   guide.update();
+}
+
+/** Draws fewer pixels when the frames have been slow for a while. */
+function keepUp(passed) {
+  slowFor = passed > SLOW_FRAME_S ? slowFor + passed : Math.max(0, slowFor - passed);
+  if (slowFor < 1.2 || ratio <= FEWEST_PIXELS) return;
+  slowFor = 0;
+  ratio = Math.max(FEWEST_PIXELS, ratio * 0.8);
+  resize();
 }
 
 /** The pink card runs back into one spot, and the kitchen is there. */
