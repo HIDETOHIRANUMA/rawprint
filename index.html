@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Rawprint: see what raw hands touch</title>
+<meta name="description" content="A Lens for SPECS, playable in your browser. Once your hands meet raw chicken, everything you touch keeps your fingerprints.">
+<meta name="theme-color" content="#ff4f8b">
+<meta property="og:title" content="Rawprint: see what raw hands touch">
+<meta property="og:description" content="A Lens for SPECS, playable in your browser.">
+<meta property="og:image" content="https://hidetohiranuma.github.io/rawprint/docs/reveal.jpg">
+<link rel="icon" href="web/icon.svg" type="image/svg+xml">
+<link rel="preload" href="web/rubik.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="web/page.css">
+</head>
+<body>
+<canvas id="stage" aria-label="A kitchen counter with raw chicken, seen through the Lens"></canvas>
+
+<nav>
+  <b>Rawprint</b>
+  <a href="https://github.com/HIDETOHIRANUMA/rawprint">Source</a>
+  <button id="sound" type="button" aria-pressed="true" aria-label="Sound" title="Sound (M)">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9.5v5h3.5l4.5 4v-13l-4.5 4z"/><path class="on" d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a7.8 7.8 0 0 1 0 11"/><path class="off" d="m16 9.5 5 5m0-5-5 5"/></svg>
+  </button>
+</nav>
+
+<button class="turn" id="left" type="button" aria-label="Look left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 5-7 7 7 7"/></svg></button>
+<button class="turn" id="right" type="button" aria-label="Look right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg></button>
+
+<section id="guide" aria-live="polite">
+  <ol aria-hidden="true"></ol>
+  <h2></h2>
+  <p></p>
+  <button id="fast" type="button" aria-pressed="false" title="F">4&times; faster</button>
+</section>
+<p id="keys">Drag beside things, right-drag or arrow keys: look around<br>Wheel: lean in</p>
+
+<div id="front">
+  <canvas id="cover" role="img" aria-label="Rawprint. See what raw hands touch."></canvas>
+  <div id="welcome">
+    <button id="start" type="button" disabled>Loading the kitchen</button>
+    <p id="trouble" hidden>This needs WebGL, and your browser did not give it. The <a href="https://github.com/HIDETOHIRANUMA/rawprint">project page</a> shows the Lens in pictures.</p>
+    <p>You wear the glasses, <span id="hand">the mouse is your hand</span>. The Lens's own scripts run here <br>on a small stand-in for Lens Studio. No glasses, no sign-in, nothing is recorded.</p>
+  </div>
+</div>
+<script type="module" src="web/rawprint.js"></script>
+</body>
+</html>

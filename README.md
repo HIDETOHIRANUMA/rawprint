@@ -6,6 +6,8 @@
 
 *Recorded in the Lens Studio preview. The 20 seconds at the sink are cut out.*
 
+**[Try it in your browser](https://hidetohiranuma.github.io/rawprint/)**: no glasses and no Lens Studio needed. The Lens's own scripts run there, on a small stand-in for the engine ([`web/`](web)).
+
 You handle raw chicken, then reach for the salt, your phone, the fridge. Nothing looks different, so nothing gets wiped. Rawprint makes those touches visible: once your hands meet raw meat, everything you touch keeps your fingerprints, right on the real thing, until you wash your hands and wipe them away.
 
 It is for anyone who cooks at home. In a USDA study reported in 2019, 31 percent of the home cooks who did *not* rinse their raw chicken still got bacteria from it onto their salad. The study points to poor handwashing, and to contaminated sinks and utensils.
@@ -24,14 +26,14 @@ Plan: [`devpost/design-brief.md`](devpost/design-brief.md)
 
 <table>
 <tr>
-<td width="33%"><img src="docs/prints.jpg" alt="A pink handprint on the counter, between the salad and the raw chicken"><br>A touch leaves a print</td>
-<td width="33%"><img src="docs/warning.jpg" alt="The ring around the salad is amber and says Wash first"><br>15 cm from the salad</td>
-<td width="33%"><img src="docs/wash.jpg" alt="A ring around the sink counts down, 12 seconds to go"><br>20 seconds over the sink</td>
+<td width="33%" valign="top"><img src="docs/prints.jpg" alt="A pink handprint on the counter, between the salad and the raw chicken"><br>A touch leaves a print</td>
+<td width="33%" valign="top"><img src="docs/warning.jpg" alt="The ring around the salad is amber and says Wash first"><br>15 cm from the salad</td>
+<td width="33%" valign="top"><img src="docs/wash.jpg" alt="A ring around the sink counts down, 12 seconds to go"><br>20 seconds over the sink</td>
 </tr>
 <tr>
-<td width="33%"><img src="docs/reveal.jpg" alt="Prints glow along a dotted path, a badge says plus 2"><br>Every touch, in order</td>
-<td width="33%"><img src="docs/wipe.jpg" alt="A handprint turns from pink to cyan while it is rubbed"><br>Rub it and it goes</td>
-<td width="33%"><img src="docs/clear.jpg" alt="A card says Kitchen clear: 6 spots wiped, 1 salad saved, 20 seconds washed"><br>Kitchen clear</td>
+<td width="33%" valign="top"><img src="docs/reveal.jpg" alt="Prints glow along a dotted path, a badge says plus 2"><br>Every touch, in order</td>
+<td width="33%" valign="top"><img src="docs/wipe.jpg" alt="A handprint turns from pink to cyan while it is rubbed"><br>Rub it and it goes</td>
+<td width="33%" valign="top"><img src="docs/clear.jpg" alt="A card says Kitchen clear: 6 spots wiped, 1 salad saved, 20 seconds washed"><br>Kitchen clear</td>
 </tr>
 </table>
 
@@ -39,9 +41,9 @@ All pictures on this page come from the Lens Studio preview.
 
 Rawprint tracks touch, not bacteria. It cannot see germs and never says that something is safe.
 
-## Try it in two minutes
+## Try it in Lens Studio
 
-You need Lens Studio 5.26 or later. No glasses and no sign-in are needed.
+It takes two minutes. You need Lens Studio 5.26 or later. No glasses and no sign-in are needed.
 
 1. Open `Rawprint.esproj` and let it load. In the Preview panel choose **SPECS** and **Interactive Preview**.
 2. The mouse is your hand: a click is a touch, click and drag is a rub. `W A S D` walks, right-drag looks around.
@@ -91,6 +93,7 @@ Nine LEAF scenarios (`tests/leaf/`), one for each done criterion of the brief, d
 - `Assets/Scripts/Core/` holds the rules as plain TypeScript with no Lens Studio imports, so Node can test them. `RawprintRules` takes touches in and gives events out.
 - `RawprintTouchSource` is the seam between preview and device: the same events, from a mouse or from two hands.
 - `RawprintOverlay` and the `*View` scripts draw everything as flat, unlit marks from one small texture, made for an additive display: no dark panels, no boxes around words, near-white type.
+- `web/` makes the browser version: the scripts of `Assets/Scripts` as they are, compiled onto a small stand-in for Lens Studio's runtime and the Interaction Kit and drawn with three.js. `cd web && npm install && npm run build` builds it again; `index.html` is the page.
 - `tools/make_marks_atlas.py` draws the skin marks: palm, fingers, fingertips, a glow and a sparkle. Rings and the arrow are small meshes built in code.
 
 ## Sources and licenses
@@ -98,4 +101,5 @@ Nine LEAF scenarios (`tests/leaf/`), one for each done criterion of the brief, d
 - USDA, August 20, 2019, “Washing Raw Poultry: Our Science, Your Choice” (release 0125.19). The cooks prepared chicken thighs that carried harmless tracer bacteria.
 - Typeface: Rubik, SIL Open Font License (`Assets/Fonts/OFL.txt`).
 - Spectacles Interaction Kit (`InteractionKit`) by Snap, installed through Lens Studio. The scenarios ran on LEAF, also by Snap.
+- [three.js](https://threejs.org) (MIT) draws the browser version.
 - Kitchen, textures and sounds were made for this project. The hands in the video are based on MakeHuman (CC0).
