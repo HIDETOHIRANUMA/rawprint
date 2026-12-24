@@ -1,86 +1,85 @@
 /**
- * RawprintEdgeArrowView — pose of the off-view edge arrow (plain class, no @component).
+ * RawprintEdgeArrowView — the badge at the edge of the view that says where the unseen prints are
+ * (plain class, no @component).
  *
- * Owns:      the EdgeArrow root's world pose — about 100 cm out, inside the view near
- *            its edge toward the target (12% inset), eased over 0.25 s toward that
- *            place as the head turns (never stuck to the face), facing the head; the
- *            EdgeArrowShape roll that points the arrow at the target; the arrow mesh
- *            visual it creates under EdgeArrowShape (the only thing it enables or
- *            disables); the EdgeArrowLabel's local pose (view-centre side, upright);
- *            the arrow's draw settings: its material clone skips the depth test and
- *            its visual draws after the kitchen (render order 50, like the "+N"
- *            label). The arrow floats about 1 m out, which at the start pose is 5 to
- *            13 cm behind the opaque stand-in backsplash; the overlay is light the
- *            real room never hides on the device.
- * Inputs:    constructor args only (no @input) — root = EdgeArrow, shape =
- *            EdgeArrowShape (child of root), label = EdgeArrowLabel (child of root,
- *            hosts RawprintEdgeLabelUI), camera = the scene camera, material = a
- *            dedicated raw-pink tinted clone of the light material (this view owns
- *            it and turns its depth test off). Constructed by RawprintOverlay.onAwake
- *            (own transforms + one child visual only); update() runs every frame.
- * Must not:  show/hide or edit the label's UI component (Main drives it), disable
- *            root or label, hold rules state (which target, when to show), or be
- *            handed a shared material (prints, frames and rings keep depth-testing).
+ * Owns:      the EdgeArrow root's world pose — about 100 cm out, inside the view near its edge
+ *            toward the target, eased as the head turns (never stuck to the face) but never left
+ *            behind outside the picture, facing the head; a disc under the "+N" label (EdgeArrowLabel, centred here) and a pointer on
+ *            its outer side that turns toward the target and nudges outward; the material
+ *            clone they share, which skips the depth test and draws after the kitchen like the
+ *            label: the badge floats about 1 m out, which at the start pose is behind the opaque
+ *            stand-in backsplash, and the overlay is light the real room never hides on a device.
+ * Inputs:    constructor args only (no @input) — root = EdgeArrow, shape = EdgeArrowShape, label =
+ *            EdgeArrowLabel (both children of root; the label hosts RawprintEdgeLabelUI), camera =
+ *            the scene camera, base (the overlay's textured light material, only cloned), style
+ *            (its live colours). Constructed by RawprintOverlay.onAwake; update() runs every frame.
+ * Must not:  show/hide or edit the label's UI component (Main drives it), disable root or label,
+ *            or hold rules state (which target, when to show).
  */
-import { arrow, attachVisual } from "./RawprintOverlayShapes";
+import { Sketch, attachVisual, circle, softCorners, tinted } from "./RawprintOverlayShapes";
+import { OverlayPart, OverlayTint, easeOut } from "./RawprintOverlayParts";
+import type { OverlayStyle } from "./RawprintOverlayParts";
 import { VIEW, TIMING } from "./RawprintSceneContracts";
 
-/** Longest frame step the ease accepts (s), so a hitch cannot teleport the arrow. */
+/** Longest frame step the ease accepts (s), so a hitch cannot teleport the badge. */
 const MAX_DT_S = 0.1;
 /** Below this the target sits on the view axis: fall back to straight down. */
 const MIN_LEN = 1e-4;
-/**
- * After the stand-in kitchen and the other overlay parts (0) and IK's ray lines (20), before
- * IK's cursor (100) and hand mesh (9999): the same order as the "+N" label beside it.
- */
-const ARROW_RENDER_ORDER = 50;
+/** After the kitchen and the other overlay parts (0), under its label (50). */
+const BADGE_RENDER_ORDER = 49;
+const NUDGE_CM = 0.7;
 
 export class RawprintEdgeArrowView {
   private readonly rootT: Transform;
   private readonly shapeT: Transform;
   private readonly labelT: Transform;
   private readonly camT: Transform;
-  private readonly camera: Camera;
-  private readonly visual: RenderMeshVisual;
+  private readonly pointerT: Transform;
+  private readonly shown: OverlayPart;
+  private readonly tint: OverlayTint;
 
   // Per-frame scratch: the setters copy these and none is handed out.
   private readonly screenPt = new vec2(0.5, 0.5);
   private readonly pos = new vec3(0, 0, 0);
   private readonly toHead = new vec3(0, 0, 1);
-  private readonly labelPos = new vec3(0, 0, 0);
   private readonly rollAxis = vec3.forward();
-  private readonly upright = quat.quatIdentity();
 
-  /** True while the arrow is shown and `pos` holds a live eased pose. */
-  private showing = false;
-
-  constructor(root: SceneObject, shape: SceneObject, label: SceneObject, camera: Camera, material: Material) {
-    if (!root || !shape || !label || !camera || !material) {
-      throw new Error("RawprintEdgeArrowView: root, shape, label, camera and material are all required.");
-    }
+  constructor(
+    root: SceneObject,
+    shape: SceneObject,
+    label: SceneObject,
+    private readonly camera: Camera,
+    base: Material,
+    private readonly style: OverlayStyle
+  ) {
     this.rootT = root.getTransform();
     this.shapeT = shape.getTransform();
     this.labelT = label.getTransform();
-    this.camera = camera;
     this.camT = camera.getSceneObject().getTransform();
-    // Never hidden behind the stand-in kitchen: no depth test on this view's own clone, and a
-    // late draw so the opaque kitchen cannot paint over it (the light clone writes no depth).
-    material.mainPass.depthTest = false;
-    this.visual = attachVisual(shape, "EdgeArrowMesh", arrow(VIEW.arrow.lengthCm), material);
-    this.visual.setRenderOrder(ARROW_RENDER_ORDER);
-    this.visual.enabled = false;
+    this.tint = new OverlayTint(tinted(base, style.rawPink));
+    this.tint.mat.mainPass.depthTest = false;
+
+    const A = VIEW.arrow;
+    const badge = global.scene.createSceneObject("EdgeArrowBadge");
+    badge.setParent(shape);
+    const rim = circle(A.badgeRadiusCm);
+    const disc = attachVisual(badge, "EdgeArrowDisc", new Sketch("face").glow(rim, A.haloCm, VIEW.halo.alpha, true).disc({ x: 0, y: 0 }, A.badgeRadiusCm).mesh("disc"), this.tint.mat);
+    // A chevron just outside the disc, pointing +X; the shape's roll turns it toward the target.
+    const s = A.pointerCm;
+    const chevron = softCorners([{ x: -s * 0.55, y: s }, { x: s * 0.45, y: 0 }, { x: -s * 0.55, y: -s }], 0.25);
+    const pointer = attachVisual(badge, "EdgeArrowPointer", new Sketch("face").lit(chevron, A.lineCm * 1.6).mesh("pointer"), this.tint.mat);
+    this.pointerT = pointer.getSceneObject().getTransform();
+    disc.setRenderOrder(BADGE_RENDER_ORDER);
+    pointer.setRenderOrder(BADGE_RENDER_ORDER);
+    this.shown = new OverlayPart(badge);
   }
 
-  /** Point the arrow at `target` (world cm), or hide it and forget the eased pose on null. */
-  update(target: vec3 | null, dt: number): void {
+  /** Point the badge at `target` (world cm), or hide it and forget the eased pose on null. */
+  update(target: vec3 | null, now: number, dt: number): void {
     if (!target) {
-      if (this.showing) {
-        this.showing = false;
-        this.visual.enabled = false;
-      }
+      this.shown.show(false);
       return;
     }
-
     // Direction to the target in the view plane (camera looks along local -Z, +Y is up).
     const local = this.camT.getInvertedWorldTransform().multiplyPoint(target);
     let dx = local.x;
@@ -101,27 +100,20 @@ export class RawprintEdgeArrowView {
     this.screenPt.y = 0.5 - k * dy;
     const desired = this.camera.screenSpaceToWorldSpace(this.screenPt, VIEW.arrow.distanceCm);
 
-    // Ease in world space so the arrow trails the head instead of sticking to the face.
+    // Ease in world space so the badge trails the head instead of sticking to the face.
     const p = this.pos;
-    const snap = !this.showing;
-    if (snap) {
-      p.x = desired.x;
-      p.y = desired.y;
-      p.z = desired.z;
-    } else {
-      const step = dt > 0 ? Math.min(dt, MAX_DT_S) : 0;
-      const a = 1 - Math.exp(-step / TIMING.arrowEaseS);
-      p.x += (desired.x - p.x) * a;
-      p.y += (desired.y - p.y) * a;
-      p.z += (desired.z - p.z) * a;
-    }
+    const a = this.shown.shown ? 1 - Math.exp(-Math.min(Math.max(dt, 0), MAX_DT_S) / TIMING.arrowEaseS) : 1;
+    p.x += (desired.x - p.x) * a;
+    p.y += (desired.y - p.y) * a;
+    p.z += (desired.z - p.z) * a;
+    this.holdInView(p, desired);
     this.rootT.setWorldPosition(p);
 
     // Root +Z faces the head (so its +X is the viewer's right), camera up as up.
-    const camPos = this.camT.getWorldPosition();
-    const fx = camPos.x - p.x;
-    const fy = camPos.y - p.y;
-    const fz = camPos.z - p.z;
+    const cam = this.camT.getWorldPosition();
+    const fx = cam.x - p.x;
+    const fy = cam.y - p.y;
+    const fz = cam.z - p.z;
     const fl = Math.sqrt(fx * fx + fy * fy + fz * fz);
     if (fl > MIN_LEN) {
       this.toHead.x = fx / fl;
@@ -130,18 +122,32 @@ export class RawprintEdgeArrowView {
     }
     this.rootT.setWorldRotation(quat.lookAt(this.toHead, this.camT.up));
 
-    // Roll the +X arrow toward the target; the label sits on the view-centre side, upright.
+    this.shapeT.setLocalPosition(vec3.zero());
     this.shapeT.setLocalRotation(quat.angleAxis(Math.atan2(dy, dx), this.rollAxis));
-    const off = VIEW.arrow.labelOffsetCm;
-    this.labelPos.x = -dx * off;
-    this.labelPos.y = -dy * off;
-    this.labelPos.z = 0;
-    this.labelT.setLocalPosition(this.labelPos);
-    this.labelT.setLocalRotation(this.upright);
+    this.labelT.setLocalPosition(vec3.zero());
+    this.labelT.setLocalRotation(quat.quatIdentity());
 
-    if (snap) {
-      this.showing = true;
-      this.visual.enabled = true;
+    // The pointer nudges outward and glides back, once per period.
+    const phase = (now % TIMING.arrowNudgeS) / TIMING.arrowNudgeS;
+    const nudge = phase < 0.3 ? easeOut(phase / 0.3) : 1 - easeOut((phase - 0.3) / 0.7);
+    this.pointerT.setLocalPosition(new vec3(VIEW.arrow.badgeRadiusCm + VIEW.arrow.pointerCm * 0.95 + NUDGE_CM * nudge, 0, 0));
+    this.tint.set(this.style.rawPink, 1);
+    this.shown.show(true);
+  }
+
+  /** A quick turn would leave the trailing badge outside the display: carry it along at the inset edge. */
+  private holdInView(p: vec3, desired: vec3): void {
+    let to = desired;
+    if (this.camT.getInvertedWorldTransform().multiplyPoint(p).z < 0) {
+      const at = this.camera.worldSpaceToScreenSpace(p);
+      const inset = VIEW.arrow.insetFraction;
+      this.screenPt.x = Math.min(1 - inset, Math.max(inset, at.x));
+      this.screenPt.y = Math.min(1 - inset, Math.max(inset, at.y));
+      if (this.screenPt.x === at.x && this.screenPt.y === at.y) return;
+      to = this.camera.screenSpaceToWorldSpace(this.screenPt, VIEW.arrow.distanceCm);
     }
+    p.x = to.x;
+    p.y = to.y;
+    p.z = to.z;
   }
 }

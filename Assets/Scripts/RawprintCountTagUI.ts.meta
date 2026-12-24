@@ -29,12 +29,7 @@
   ExportUid: 00000000-0000-0000-0000-000000000000
   PackagePolicy: CanBeUnpacked
   ScriptInputsHidden:
-    countColor: false
-    countFormat: false
-    textColor: false
-    textHeightCm: false
-    washAgainColor: false
-    washAgainText: false
+    {}
   ScriptTypesHidden:
     {}
   ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
@@ -44,19 +39,10 @@
   Attachments:
     []
   DefaultScriptInputs:
-    - countFormat: "{n} to wipe"
-      washAgainText: Wash again
-      textColor: !<Vec4> {x: 0.956900, y: 0.968600, z: 0.980400, w: 1.000000}
-      countColor: !<Vec4> {x: 0.247100, y: 0.878400, z: 1.000000, w: 1.000000}
-      washAgainColor: !<Vec4> {x: 1.000000, y: 0.309800, z: 0.545100, w: 1.000000}
-      textHeightCm: !<float> 2.000000
+    -
+      {}
   ScriptTypes:
     -
       {}
   InputLines:
-    - '// @input string countFormat = "{n} to wipe" {"hint":"Count wording. {n} becomes the number of prints left."}'
-    - '// @input string washAgainText = "Wash again" {"hint":"Wording when the hands are raw again while prints are left."}'
-    - '// @input vec4 textColor = {0.9569,0.9686,0.9804,1} {"hint":"Text fill, near-white #F4F7FA.", "widget":"color"}'
-    - '// @input vec4 countColor = {0.2471,0.8784,1,1} {"hint":"Outline and text outline while counting, clean cyan #3FE0FF.", "widget":"color"}'
-    - '// @input vec4 washAgainColor = {1,0.3098,0.5451,1} {"hint":"Outline and text outline for Wash again, raw pink #FF4F8B.", "widget":"color"}'
-    - '// @input float textHeightCm = 2 {"hint":"Text height in cm (em square). A line wider than the tag shrinks to fit.", "widget":"slider", "min":0.5, "max":4, "step":0.1}'
+    []

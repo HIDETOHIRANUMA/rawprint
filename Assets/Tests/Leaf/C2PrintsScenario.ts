@@ -1,10 +1,11 @@
 /**
  * C2_prints - Done criterion 2: after a board touch the hands are raw, and touching other objects
  * leaves a print at the touched point each time; prints keep adding up until a wash.
- * Interactors: RawprintLeafInteractor for setup and the board touch; LEAF's inverse-kinematics
- * body interactor (createIKInteractor, right hand) for the salt shaker, pepper mill and phone,
- * so the touches double as a reach check. An IK reach diagnostic ends the run as
- * "Failed interactions detected" - a finding about the layout, not a flaky run.
+ * Interactors: LEAF's inverse-kinematics body interactor (createIKInteractor, right hand) for the
+ * salt shaker and the pepper mill, so the touches double as a reach check (an IK reach diagnostic
+ * ends the run as "Failed interactions detected" - a finding about the layout, not a flaky run);
+ * RawprintLeafInteractor for setup, the board and the phone, which lies nearer to the body than the
+ * simulated arm can fold.
  */
 import {Scenario} from "Leaf.lspkg/Scenarios/scenario/Scenario"
 import {createIKInteractor} from "Leaf.lspkg/Interactors/interactor/ik/visualizer/BitmojiAvatar"
@@ -44,17 +45,22 @@ export class C2PrintsScenario extends Scenario {
 
     const count0 = main.printCount
     const unwiped0 = main.unwipedCount
-    const targets = [TARGET.salt, TARGET.pepper, TARGET.phone]
+    const targets: {name: string; byBody: boolean}[] = [
+      {name: TARGET.salt, byBody: true},
+      {name: TARGET.pepper, byBody: true},
+      {name: TARGET.phone, byBody: false},
+    ]
     for (let i = 0; i < targets.length; i++) {
-      const name = targets[i]
+      const name = targets[i].name
       const it = getInteractable(name)
       const before = main.printCount
       const unwipedBefore = main.unwipedCount
-      await ik.trigger(it, "right")
+      if (targets[i].byBody) await ik.trigger(it, "right")
+      else await ix.trigger(it)
       await waitUntil(
         () => main.printCount === before + 1,
         3000,
-        () => `printCount ${main.printCount} (was ${before}) after the IK pinch on ${name}`,
+        () => `printCount ${main.printCount} (was ${before}) after the pinch on ${name}`,
       )
       expect(main.unwipedCount - unwipedBefore, `unwiped prints added by the ${name} touch`).toBe(1)
       const pts = main.getPrintPositions()

@@ -1,19 +1,26 @@
 /**
- * RawprintPrintsView — the raw-pink fingerprint marks left on kitchen surfaces.
+ * RawprintPrintsView — the raw-pink skin marks left on kitchen things.
  *
- * Owns:     the Print_<id> SceneObjects under the Prints container, kept in sync
- *           with the rules snapshot by print id; pooling (disabled, never
- *           destroyed — LC1); per-print dim/bright opacity and hover brighten;
- *           reporting trigger phases on each print as RawprintTouchEvents.
- * Inputs:   constructor args only (plain class, built by RawprintOverlay) —
- *           container (Prints root), printMaterial (tinted raw pink),
- *           rimMaterial (tinted rim colour), onTouch (touch-event sink).
+ * Owns:     the Print_<id> SceneObjects under the Prints container, kept in sync with the rules
+ *           snapshot by print id and pooled (disabled, never destroyed); on each one: a mesh per
+ *           mark (fingertip, whole finger, thumb, palm) that follows the surface it lies on, the
+ *           ring of light that opens around the print when the trail reaches it, the touch box over its
+ *           marks, and its look: stamped down with a flash, dim while the hands are raw, bright
+ *           once lit, turning cyan as it is rubbed, and once wiped a cyan ghost that fades.
+ *           Reports its trigger phases as RawprintTouchEvents.
+ * Inputs:   constructor args only (plain class, built by RawprintOverlay) — container (the Prints
+ *           root), base (the overlay's textured light material, only cloned), style (the overlay's
+ *           live colours), onTouch (touch-event sink).
  * Must not: hold game rules, touch kitchen objects, search the scene per frame.
  */
-import type { Print, Vec3 } from "./Core/RawprintRules";
+import type { Mark, MarkKind, Print, Vec3 } from "./Core/RawprintRules";
 import type { RawprintTouchEvent } from "./RawprintTouchSource";
-import { quad, ring, attachVisual } from "./RawprintOverlayShapes";
+import { Sketch, attachVisual, circle, poseOf, skinPatch, tinted } from "./RawprintOverlayShapes";
+import type { Pose } from "./RawprintOverlayShapes";
+import { OverlayPart, OverlayTint, breath, childOf, clamp01, easeOut, facing, overshoot, rinsed, swell } from "./RawprintOverlayParts";
+import type { OverlayStyle } from "./RawprintOverlayParts";
 import { printObjectName, printTargetId, VIEW } from "./RawprintSceneContracts";
+import type { MarkCell } from "./RawprintSceneContracts";
 import { Interactable } from "InteractionKit.lspkg/Components/Interaction/Interactable/Interactable";
 import type { InteractorEvent } from "InteractionKit.lspkg/Core/Interactor/InteractorEvent";
 
@@ -23,157 +30,174 @@ type TouchPhase = RawprintTouchEvent["phase"];
 interface PrintSlot {
   id: number;
   active: boolean;
+  leftAt: number; // when it was wiped: it fades as a ghost, untouchable; -1 while it is a print
   root: SceneObject;
   transform: Transform;
+  box: BoxShape;
+  collider: ColliderComponent;
   interactable: Interactable;
-  markVisual: RenderMeshVisual;
-  rimVisual: RenderMeshVisual;
-  markMaterial: Material; // per-print clone of printMaterial
-  rimMaterial: Material; // per-print clone of rimMaterial
+  marksRoot: SceneObject; // swells and stamps; the touch box on the root keeps its size
+  marks: RenderMeshVisual[];
+  markCount: number;
+  tint: OverlayTint;
+  beacon: RenderMeshVisual;
+  beaconT: Transform;
+  beaconPart: OverlayPart;
+  beaconTint: OverlayTint;
+  glow: RenderMeshVisual; // soft light around the print, under its marks
+  glowTint: OverlayTint;
   normal: vec3; // world unit normal of the surface under the print
+  centre: vec3; // world middle of its marks
   hovered: boolean;
-  markAlpha: number; // last alpha factor written to markMaterial (-1 = never)
-  rimAlpha: number; // last alpha factor written to rimMaterial (-1 = never)
   unsubscribes: (() => void)[]; // emitters live on the slot's own Interactable
 }
 
-const FLIP_DIST_SQ = 1e-6; // normal within 1e-3 of (0,0,-1)
-const PARALLEL_EPS = 1e-4; // |dot(ray, normal)| below this: ray runs along the plane
+/** The drawings each kind of mark takes in turn. */
+const CELLS: Record<MarkKind, MarkCell[]> = {
+  tip: ["tipLoop", "tipWhorl", "tipArch"],
+  finger: ["fingerB", "fingerA", "fingerC", "fingerD"],
+  thumb: ["thumb"],
+  palm: ["palm"],
+};
+/** The kitchen is drawn at 0; what skips the depth test has to come after it, the marks on top of their glow. */
+const ORDER = { glow: 2, marks: 3 };
+const GHOST_S = 0.55; // how long a wiped print glows clean before it is gone
+const WIPED_RING = 0.65; // its ring closes in to this share while it is rubbed ...
+const GHOST_RING = 1.35; // ... and opens to this one as the print goes
+const PARALLEL_EPS = 1e-4; // |dot(ray, normal)| below this: the ray runs along the plane
 
 export class RawprintPrintsView {
-  private readonly container: SceneObject;
-  private readonly printMaterial: Material;
-  private readonly rimMaterial: Material;
-  private readonly onTouch: (e: RawprintTouchEvent) => void;
-  private readonly ready: boolean;
-  private markBase: vec4 = new vec4(1, 1, 1, 1);
-  private rimBase: vec4 = new vec4(1, 1, 1, 1);
-  private markMesh: RenderMesh | null = null; // shared by every print; built on first create
-  private rimMesh: RenderMesh | null = null;
   private readonly byId = new Map<number, PrintSlot>(); // enabled objects by print id
   private readonly slots: PrintSlot[] = []; // every object ever created
   private readonly pool: PrintSlot[] = []; // disabled objects ready for reuse
   private readonly seen = new Set<number>(); // per-sync scratch (no per-frame allocation)
 
   constructor(
-    container: SceneObject,
-    printMaterial: Material,
-    rimMaterial: Material,
-    onTouch: (e: RawprintTouchEvent) => void
-  ) {
-    this.container = container;
-    this.printMaterial = printMaterial;
-    this.rimMaterial = rimMaterial;
-    this.onTouch = onTouch;
-    this.ready =
-      isLive(container) && isLive(printMaterial) && isLive(rimMaterial) && typeof onTouch === "function";
-    if (!this.ready) {
-      print("RawprintPrintsView: container / printMaterial / rimMaterial / onTouch missing; prints are off.");
-      return;
-    }
-    this.markBase = copyColor(printMaterial.mainPass.baseColor);
-    this.rimBase = copyColor(rimMaterial.mainPass.baseColor);
-  }
+    private readonly container: SceneObject,
+    private readonly base: Material,
+    private readonly style: OverlayStyle,
+    private readonly onTouch: (e: RawprintTouchEvent) => void
+  ) {}
 
-  /** Every frame: one enabled object per print id; quad/rim alpha from opacity + hover. */
-  sync(prints: Print[], opacity: number, now: number): void {
-    if (!this.ready || !prints) return;
+  /** Every frame: one enabled object per print id, posed once, its look from the rules' times. */
+  sync(prints: Print[], wipe: { printId: number; progress: number }, eye: vec3, now: number): void {
     const seen = this.seen;
     seen.clear();
     let kept = 0;
     for (let i = 0; i < prints.length; i++) {
-      const id = prints[i].id;
-      if (seen.has(id)) continue;
-      seen.add(id);
-      if (this.byId.has(id)) kept++;
+      if (seen.has(prints[i].id)) continue;
+      seen.add(prints[i].id);
+      if (this.byId.has(prints[i].id)) kept++;
     }
     // Release first, so a print removed this frame frees its object for one added this frame.
-    if (kept < this.byId.size) this.releaseUnseen();
+    if (kept < this.byId.size) this.releaseUnseen(now);
     for (let i = 0; i < prints.length; i++) {
       const p = prints[i];
       let slot = this.byId.get(p.id);
       if (slot === undefined) slot = this.acquire(p);
-      this.applyAlpha(slot, opacity);
+      else if (slot.markCount !== p.marks.length) this.shape(slot, p); // more fingers landed
+      this.look(slot, p, wipe.printId === p.id ? wipe.progress : 0, eye, now);
     }
-    // `now` belongs to the frozen signature; nothing here is time-based yet.
+    this.fadeGhosts(now);
   }
 
-  /** World position of the enabled object for `id` (a new vec3), or null when it has none. */
+  /** World middle of the print's marks (a new vec3), or null when it has none on show. */
   getWorldPosition(id: number): vec3 | null {
     const slot = this.byId.get(id);
-    return slot !== undefined ? slot.transform.getWorldPosition() : null;
+    return slot !== undefined ? new vec3(slot.centre.x, slot.centre.y, slot.centre.z) : null;
   }
 
   // ---- pool ------------------------------------------------------------------
 
-  private releaseUnseen(): void {
-    const slots = this.slots;
-    for (let i = 0; i < slots.length; i++) {
-      const s = slots[i];
-      if (s.active && !this.seen.has(s.id)) this.release(s);
+  private releaseUnseen(now: number): void {
+    for (let i = 0; i < this.slots.length; i++) {
+      const s = this.slots[i];
+      if (!s.active || this.seen.has(s.id)) continue;
+      this.byId.delete(s.id);
+      s.active = false;
+      s.hovered = false;
+      s.collider.enabled = false; // nothing to touch any more
+      s.leftAt = now;
     }
   }
 
-  private release(s: PrintSlot): void {
-    this.byId.delete(s.id);
-    s.active = false;
-    s.hovered = false;
-    s.root.enabled = false;
-    this.pool.push(s);
+  /** A wiped print's skin stays for a moment as clean light, then its object is free again. */
+  private fadeGhosts(now: number): void {
+    for (let i = 0; i < this.slots.length; i++) {
+      const s = this.slots[i];
+      if (s.leftAt < 0) continue;
+      const u = clamp01((now - s.leftAt) / GHOST_S);
+      if (u < 1) {
+        const size = 1 + 0.08 * easeOut(u);
+        s.tint.set(this.style.cleanCyan, 1 - u);
+        s.marksRoot.getTransform().setLocalScale(new vec3(size, size, 1));
+        const ring = WIPED_RING + (GHOST_RING - WIPED_RING) * easeOut(u);
+        s.beaconT.setWorldScale(new vec3(ring, ring, 1));
+        s.beaconTint.set(this.style.cleanCyan, 1 - u);
+        s.glowTint.set(this.style.cleanCyan, VIEW.print.glowAlpha * (1 - u));
+        continue;
+      }
+      s.leftAt = -1;
+      s.root.enabled = false;
+      this.pool.push(s);
+    }
   }
 
   private acquire(p: Print): PrintSlot {
-    const pooled = this.pool.pop();
-    const s = pooled !== undefined ? pooled : this.create(p.id);
+    const s = this.pool.pop() || this.create(p.id);
     s.id = p.id;
     s.root.name = printObjectName(p.id);
-    this.place(s, p.point, p.normal); // prints never move once placed
+    this.shape(s, p);
     s.hovered = false;
     s.active = true;
+    s.collider.enabled = true;
     s.root.enabled = true;
     this.byId.set(p.id, s);
     return s;
   }
 
   private create(id: number): PrintSlot {
-    const V = VIEW.print;
-    if (this.markMesh === null) this.markMesh = quad(V.quadCm, V.quadCm);
-    if (this.rimMesh === null) this.rimMesh = ring(V.rimRadiusCm, V.rimLineCm);
     // Built while still at the (enabled) scene root, so the Interactable's onAwake
     // runs inline even if the container is hidden right now; parented at the end.
     const root = global.scene.createSceneObject(printObjectName(id));
-    const markMaterial = this.printMaterial.clone();
-    const rimMaterial = this.rimMaterial.clone();
-    const markVisual = attachVisual(root, "PrintMark", this.markMesh, markMaterial);
-    const rimVisual = attachVisual(root, "PrintRim", this.rimMesh, rimMaterial);
-    const rimT = rimVisual.getSceneObject().getTransform();
-    rimT.setLocalRotation(quat.angleAxis(Math.PI / 2, vec3.right())); // ring's +Y normal -> +Z
-    rimT.setLocalScale(new vec3(V.rimOvalX, 1, 1)); // ridge oval: 82% as wide as tall
-    // Coplanar transparent layers can swap sort order frame to frame: lift the rim 0.02 cm
-    // along the print normal and draw it after the mark, so it always sits on top.
-    rimT.setLocalPosition(new vec3(0, 0, 0.02));
-    rimVisual.setRenderOrder(markVisual.getRenderOrder() + 1);
+    const marksRoot = childOf(root, "PrintMarks");
+    const beaconTint = new OverlayTint(tinted(this.base, this.style.rawPink));
+    beaconTint.mat.mainPass.depthTest = false; // it faces the eye: the thing it marks would cut it
+    const beaconRoot = childOf(root, "PrintBeacon");
+    const beacon = attachVisual(beaconRoot, "PrintRing", new Sketch("face").mesh("beacon"), beaconTint.mat);
+    beacon.setRenderOrder(ORDER.marks);
+    const glowTint = new OverlayTint(tinted(this.base, this.style.rawPink));
+    glowTint.mat.mainPass.depthTest = false;
+    const glow = attachVisual(beaconRoot, "PrintGlow", new Sketch("face").mesh("glow"), glowTint.mat);
+    glow.setRenderOrder(ORDER.glow);
     // Collider FIRST: the Interactable's inline onAwake registers the collider it finds.
     const collider = root.createComponent("Physics.ColliderComponent") as ColliderComponent;
     const box = Shape.createBoxShape();
-    box.size = new vec3(V.hitBoxCm.x, V.hitBoxCm.y, V.hitBoxCm.z); // thin along local Z = the normal
     collider.shape = box;
     const interactable = root.createComponent(Interactable.getTypeName()) as Interactable;
     root.setParent(this.container);
     const slot: PrintSlot = {
       id,
       active: false,
+      leftAt: -1,
       root,
       transform: root.getTransform(),
+      box,
+      collider,
       interactable,
-      markVisual,
-      rimVisual,
-      markMaterial,
-      rimMaterial,
-      normal: vec3.forward(),
+      marksRoot,
+      marks: [],
+      markCount: 0,
+      tint: new OverlayTint(tinted(this.base, this.style.rawPink)),
+      beacon,
+      beaconT: beaconRoot.getTransform(),
+      beaconPart: new OverlayPart(beaconRoot),
+      beaconTint,
+      glow,
+      glowTint,
+      normal: vec3.up(),
+      centre: vec3.zero(),
       hovered: false,
-      markAlpha: -1,
-      rimAlpha: -1,
       unsubscribes: [],
     };
     this.subscribe(slot);
@@ -181,38 +205,78 @@ export class RawprintPrintsView {
     return slot;
   }
 
-  /**
-   * Pose: lifted liftCm off the surface along the normal; local +Z mapped onto the normal.
-   * A zero or non-finite normal falls back to up (0, 1, 0), so no print is ever unoriented.
-   */
-  private place(s: PrintSlot, point: Vec3, normal: Vec3): void {
-    let n = new vec3(normal.x, normal.y, normal.z);
-    const len = n.length;
-    n = isFinite(len) && len > 1e-6 ? n.uniformScale(1 / len) : vec3.up();
-    s.normal = n;
-    const lift = VIEW.print.liftCm;
-    s.transform.setWorldPosition(new vec3(point.x + n.x * lift, point.y + n.y * lift, point.z + n.z * lift));
-    const dz = n.z + 1;
-    const towardMinusZ = n.x * n.x + n.y * n.y + dz * dz < FLIP_DIST_SQ;
-    s.transform.setWorldRotation(
-      towardMinusZ ? quat.angleAxis(Math.PI, vec3.up()) : quat.rotationFromTo(vec3.forward(), n)
+  // ---- shape ------------------------------------------------------------------
+
+  /** Poses the root over the middle of the marks, facing out, and lays every mark on its surface. */
+  private shape(s: PrintSlot, p: Print): void {
+    const V = VIEW.print;
+    const touched = poseOf(p.point, p.normal, p.marks[0].along);
+    const b = boundsOf(p.marks, touched);
+    const mid = fromFrame(touched, (b.lo.x + b.hi.x) / 2, (b.lo.y + b.hi.y) / 2, (b.lo.z + b.hi.z) / 2);
+    const pose: Pose = { at: mid, x: touched.x, y: touched.y, z: touched.z };
+    s.normal = new vec3(pose.z.x, pose.z.y, pose.z.z);
+    s.centre = new vec3(mid.x, mid.y, mid.z);
+    s.transform.setWorldPosition(s.centre);
+    s.transform.setWorldRotation(quat.lookAt(s.normal, new vec3(pose.y.x, pose.y.y, pose.y.z)));
+    s.box.size = new vec3(
+      Math.max(V.hitMinCm, b.hi.x - b.lo.x + 2 * V.hitPadCm),
+      Math.max(V.hitMinCm, b.hi.y - b.lo.y + 2 * V.hitPadCm),
+      b.hi.z - b.lo.z + V.hitDepthCm
     );
+
+    const used: Record<MarkKind, number> = { tip: p.id, finger: 0, thumb: 0, palm: 0 };
+    for (let i = 0; i < p.marks.length; i++) {
+      const m = p.marks[i];
+      const cells = CELLS[m.kind];
+      const mesh = skinPatch(m, cells[used[m.kind]++ % cells.length], pose, V.liftCm, V.gridSteps);
+      if (i < s.marks.length) {
+        s.marks[i].mesh = mesh;
+        s.marks[i].enabled = true;
+      } else {
+        const v = attachVisual(s.marksRoot, "PrintMark_" + i, mesh, s.tint.mat);
+        v.setRenderOrder(ORDER.marks);
+        s.marks.push(v);
+      }
+    }
+    for (let i = p.marks.length; i < s.marks.length; i++) s.marks[i].enabled = false;
+    s.markCount = p.marks.length;
+
+    const reach = Math.max(V.beaconMinCm, Math.hypot(b.hi.x - b.lo.x, b.hi.y - b.lo.y) / 2 + V.beaconPadCm);
+    s.beacon.mesh = new Sketch("face").lit(circle(reach), V.beaconLineCm, true).mesh("beacon");
+    s.glow.mesh = new Sketch("face").spot({ x: 0, y: 0 }, reach * V.glowOfRing).mesh("glow");
   }
 
   // ---- look ------------------------------------------------------------------
 
-  /** Writes a material only when that print's alpha factor actually changed. */
-  private applyAlpha(s: PrintSlot, opacity: number): void {
-    const markA = s.hovered ? VIEW.print.hoverAlpha : opacity;
-    const rimA = s.hovered ? 1 : opacity;
-    if (markA !== s.markAlpha) {
-      s.markAlpha = markA;
-      s.markMaterial.mainPass.baseColor = withAlpha(this.markBase, markA);
+  private look(s: PrintSlot, p: Print, wiped: number, eye: vec3, now: number): void {
+    const V = VIEW.print;
+    const st = this.style;
+    const age = now - p.createdAt;
+    const lit = p.litAt >= 0 && now >= p.litAt;
+    const since = now - p.litAt;
+
+    let size = 1 + (V.stampScale - 1) * (1 - easeOut(age / V.stampS));
+    let alpha = st.rawPrintOpacity + (1 - st.rawPrintOpacity) * (1 - easeOut(age / V.flashS));
+    if (lit) {
+      alpha = 1;
+      size *= 1 + (V.litPopScale - 1) * swell(since / V.litPopS);
     }
-    if (rimA !== s.rimAlpha) {
-      s.rimAlpha = rimA;
-      s.rimMaterial.mainPass.baseColor = withAlpha(this.rimBase, rimA);
-    }
+    if (s.hovered) alpha = 1;
+    const k = clamp01(wiped);
+    s.tint.set(k > 0 ? rinsed(st.rawPink, st.cleanCyan, k) : st.rawPink, alpha);
+    s.marksRoot.getTransform().setLocalScale(new vec3(size, size, 1));
+
+    s.beaconPart.show(lit);
+    if (!lit) return;
+    s.beaconT.setWorldPosition(s.centre);
+    s.beaconT.setWorldRotation(facing(s.centre, eye));
+    const open = Math.max(0.05, overshoot(since / V.litPopS)) * (1 - (1 - WIPED_RING) * k);
+    s.beaconT.setWorldScale(new vec3(open, open, 1));
+    const rest = V.beaconAlpha * (0.7 + 0.3 * breath(now - p.litAt, V.beaconBreathS));
+    const glow = s.hovered || k > 0 ? 1 : rest + (1 - rest) * (1 - easeOut(since / V.flashS));
+    const color = k > 0 ? rinsed(st.rawPink, st.cleanCyan, k) : st.rawPink;
+    s.beaconTint.set(color, glow);
+    s.glowTint.set(color, V.glowAlpha * glow);
   }
 
   // ---- touch -----------------------------------------------------------------
@@ -249,8 +313,8 @@ export class RawprintPrintsView {
 
   /**
    * The interactor ray on the print's plane — keeps moving while a held trigger drags
-   * off the 5 cm box, so a click-and-drag reads as a rub. Fallbacks: the ray's collider
-   * hit, then the print root. Always a new vec3.
+   * off the touch box, so a click-and-drag reads as a rub. Fallbacks: the ray's collider
+   * hit, then the print's middle. Always a new vec3.
    */
   private touchPoint(slot: PrintSlot, e: InteractorEvent): vec3 {
     const planePoint = slot.transform.getWorldPosition(); // a fresh vec3
@@ -273,14 +337,37 @@ export class RawprintPrintsView {
   }
 }
 
-function isLive(o: unknown): boolean {
-  return o !== undefined && o !== null && !isNull(o);
+/** The box around every mark, in the frame `f` (each mark counted as flat). */
+function boundsOf(marks: Mark[], f: Pose): { lo: Vec3; hi: Vec3 } {
+  const lo = { x: Infinity, y: Infinity, z: Infinity };
+  const hi = { x: -Infinity, y: -Infinity, z: -Infinity };
+  for (let i = 0; i < marks.length; i++) {
+    const m = marks[i];
+    const own = poseOf(m.point, m.normal, m.along);
+    for (let c = 0; c < 4; c++) {
+      const s = ((c & 1 ? 1 : -1) * m.widthCm) / 2;
+      const t = ((c & 2 ? 1 : -1) * m.lengthCm) / 2;
+      const d = {
+        x: m.point.x + own.x.x * s + own.y.x * t - f.at.x,
+        y: m.point.y + own.x.y * s + own.y.y * t - f.at.y,
+        z: m.point.z + own.x.z * s + own.y.z * t - f.at.z,
+      };
+      const q = {
+        x: d.x * f.x.x + d.y * f.x.y + d.z * f.x.z,
+        y: d.x * f.y.x + d.y * f.y.y + d.z * f.y.z,
+        z: d.x * f.z.x + d.y * f.z.y + d.z * f.z.z,
+      };
+      lo.x = Math.min(lo.x, q.x); lo.y = Math.min(lo.y, q.y); lo.z = Math.min(lo.z, q.z);
+      hi.x = Math.max(hi.x, q.x); hi.y = Math.max(hi.y, q.y); hi.z = Math.max(hi.z, q.z);
+    }
+  }
+  return { lo, hi };
 }
 
-function copyColor(c: vec4 | null | undefined): vec4 {
-  return c ? new vec4(c.r, c.g, c.b, c.a) : new vec4(1, 1, 1, 1);
-}
-
-function withAlpha(base: vec4, alpha: number): vec4 {
-  return new vec4(base.r, base.g, base.b, base.a * alpha);
+function fromFrame(f: Pose, x: number, y: number, z: number): Vec3 {
+  return {
+    x: f.at.x + f.x.x * x + f.y.x * y + f.z.x * z,
+    y: f.at.y + f.x.y * x + f.y.y * y + f.z.y * z,
+    z: f.at.z + f.x.z * x + f.y.z * y + f.z.z * z,
+  };
 }

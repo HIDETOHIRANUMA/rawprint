@@ -1,329 +1,347 @@
 /**
- * RawprintOverlayShapes.ts - plain geometry module (no component, no state).
- * Owns: MeshBuilder geometry in LOCAL cm for the overlay, print, path and arrow visuals; tinted
- *   material clones; the one helper that attaches a RenderMeshVisual to a new child.
- *   FLAT shapes (ring, disc, frame, ticks): local XZ plane, normal +Y (on a table at identity).
- *   FACE shapes (quad, arrow, check): local XY plane, normal +Z (standing, facing +Z, at identity).
- *   dots: orientation-free low-poly spheres. Every mesh: position(3) + normal(3, normalized) +
- *   texture0(2), Triangles, UInt16 indices, <= 65535 vertices, winding agrees with the stated normal.
- *   Bad numbers never throw: a shape degrades to a valid mesh (worst case one zero-area triangle).
+ * RawprintOverlayShapes.ts — everything the overlay draws, as small meshes over one texture.
+ *
+ * Owns: Sketch, a pen for flat drawings in centimetres (solid lines with round ends, soft light
+ *   along a line, filled discs); outline helpers (circle, arcLine, roundRect, softCorners); the
+ *   skin patch that lays one mark of a print on its surface, bent around thin things; a sprite (one
+ *   atlas cell on a quad); the trail's dots; and the helpers that attach a mesh with a tinted
+ *   material clone.
+ *   One texture does it all: Assets/Textures/RawprintMarks.png. Its "glow" cell is a Gaussian spot,
+ *   so its middle texel paints solid light and a slice through it paints a halo of any strength.
+ *   Drawings lie "flat" (local XZ, facing +Y, y of the drawing pointing to -Z: a table top) or
+ *   stand as a "face" (local XY, facing +Z). Every mesh: position(3) + normal(3) + texture0(2),
+ *   Triangles, UInt16 indices, at most 65535 vertices, winding agreeing with the normal.
+ *   Bad numbers never throw: a drawing degrades to one zero-area triangle.
  * Inputs: none (plain module, nothing wired in the Inspector).
- * Must not: hold state (no module-level mutable data, no caches); touch scene state beyond
- *   attachVisual (it only creates its own child SceneObject + RenderMeshVisual); import packages.
+ * Must not: hold state between calls, look anything up in the scene, or import a package. It creates
+ *   only the child SceneObject and RenderMeshVisual of attachVisual.
  */
-import type { Vec3 } from "./Core/RawprintRules";
+import type { Mark, Vec3 } from "./Core/RawprintRules";
+import { cellUv, VIEW } from "./RawprintSceneContracts";
+import type { MarkCell } from "./RawprintSceneContracts";
 
-/** Per-call geometry accumulator: interleaved vertex floats, triangle indices, vertex count. */
+/** A point of a drawing (cm). On a "flat" drawing y runs away from the user. */
+export interface Pt {
+  x: number;
+  y: number;
+}
+export type Plane = "flat" | "face";
+
+/** Interleaved vertex floats, triangle indices, vertex count. */
 type Geo = { v: number[]; i: number[]; n: number };
+type Uv = { u: number; v: number };
 
 const STRIDE = 8; // position 3 + normal 3 + texture0 2
 const MAX_VERTS = 65535;
 const TAU = Math.PI * 2;
-const EPS = 1e-9;
+const CAP_STEPS = 8; // a round line end is half a 16-sided disc
+const TAG = "[RawprintOverlayShapes] ";
+
+/** The glow cell is exp(-(r / GLOW_WIDTH)^2), r = 1 at the rim (tools/make_marks_atlas.py). */
+const GLOW_WIDTH = 0.36;
+const GLOW = cellUv("glow");
+const GLOW_U = (GLOW.u0 + GLOW.u1) / 2;
+const GLOW_V = (GLOW.v0 + GLOW.v1) / 2;
+/** Solid light: the opaque middle of the glow. */
+const SOLID: Uv = { u: GLOW_U, v: GLOW_V };
+
+// ------------------------------------------------------------------ outlines
+
+/** A closed circle, clockwise from the top. */
+export function circle(radiusCm: number, steps: number = 96): Pt[] {
+  const out: Pt[] = [];
+  for (let k = 0; k < steps; k++) out.push({ x: Math.sin((k / steps) * TAU) * radiusCm, y: Math.cos((k / steps) * TAU) * radiusCm });
+  return out;
+}
+
+/** Part of a circle, clockwise from the top, between two angles (radians). */
+export function arcLine(radiusCm: number, from: number, to: number, steps: number = 10): Pt[] {
+  const out: Pt[] = [];
+  for (let k = 0; k <= steps; k++) {
+    const a = from + ((to - from) * k) / steps;
+    out.push({ x: Math.sin(a) * radiusCm, y: Math.cos(a) * radiusCm });
+  }
+  return out;
+}
+
+/** The points of a line with its corners rounded to a radius (its ends stay). */
+export function softCorners(points: Pt[], radiusCm: number, closed: boolean = false, steps: number = 6): Pt[] {
+  const n = points.length;
+  const out: Pt[] = [];
+  for (let k = 0; k < n; k++) {
+    const p = points[k];
+    if (!closed && (k === 0 || k === n - 1)) {
+      out.push(p);
+      continue;
+    }
+    const a = points[(k + n - 1) % n];
+    const b = points[(k + 1) % n];
+    const la = Math.hypot(a.x - p.x, a.y - p.y);
+    const lb = Math.hypot(b.x - p.x, b.y - p.y);
+    const cut = Math.min(radiusCm, la / 2, lb / 2);
+    const from = { x: p.x + ((a.x - p.x) / la) * cut, y: p.y + ((a.y - p.y) / la) * cut };
+    const to = { x: p.x + ((b.x - p.x) / lb) * cut, y: p.y + ((b.y - p.y) / lb) * cut };
+    for (let s = 0; s <= steps; s++) {
+      const t = s / steps;
+      const u = 1 - t;
+      out.push({ x: u * u * from.x + 2 * u * t * p.x + t * t * to.x, y: u * u * from.y + 2 * u * t * p.y + t * t * to.y });
+    }
+  }
+  return out;
+}
+
+/** A closed rectangle around the origin with round corners. */
+export function roundRect(widthCm: number, heightCm: number, radiusCm: number): Pt[] {
+  const x = widthCm / 2;
+  const y = heightCm / 2;
+  return softCorners([{ x: -x, y: y }, { x: x, y: y }, { x: x, y: -y }, { x: -x, y: -y }], radiusCm, true);
+}
+
+// ------------------------------------------------------------------ the pen
+
+export class Sketch {
+  private readonly g: Geo = { v: [], i: [], n: 0 };
+
+  constructor(private readonly plane: Plane) {}
+
+  /** A solid line with round ends (closed: a loop). */
+  line(points: Pt[], widthCm: number, closed: boolean = false): Sketch {
+    this.stroke(points, widthCm / 2, closed, SOLID, SOLID, SOLID);
+    return this;
+  }
+
+  /** Soft light along a line: `alpha` in its middle, gone `reachCm` to each side. */
+  glow(points: Pt[], reachCm: number, alpha: number, closed: boolean = false): Sketch {
+    const a = Math.min(0.999, Math.max(0.001, alpha));
+    const u = GLOW_U + GLOW_WIDTH * Math.sqrt(-Math.log(a)) * (GLOW.u1 - GLOW_U);
+    this.stroke(points, reachCm, closed, { u, v: GLOW.v1 }, { u, v: GLOW.v0 }, { u, v: GLOW_V });
+    return this;
+  }
+
+  /** A line made of light: the halo under it, then the solid line. */
+  lit(points: Pt[], widthCm: number, closed: boolean = false): Sketch {
+    return this.glow(points, widthCm * VIEW.halo.reach, VIEW.halo.alpha, closed).line(points, widthCm, closed);
+  }
+
+  /** A filled disc. */
+  disc(at: Pt, radiusCm: number, steps: number = 48): Sketch {
+    const c = this.vert(at.x, at.y, SOLID);
+    const rim = circle(radiusCm, steps);
+    const first = this.g.n;
+    for (let k = 0; k < rim.length; k++) this.vert(at.x + rim[k].x, at.y + rim[k].y, SOLID);
+    for (let k = 0; k < rim.length; k++) this.tri(c, first + k, first + ((k + 1) % rim.length));
+    return this;
+  }
+
+  /** A soft round light: 1 in the middle, nothing at `radiusCm`. */
+  spot(at: Pt, radiusCm: number): Sketch {
+    const r = radiusCm;
+    const a = this.vert(at.x - r, at.y - r, { u: GLOW.u0, v: GLOW.v0 });
+    const b = this.vert(at.x + r, at.y - r, { u: GLOW.u1, v: GLOW.v0 });
+    const c = this.vert(at.x + r, at.y + r, { u: GLOW.u1, v: GLOW.v1 });
+    const d = this.vert(at.x - r, at.y + r, { u: GLOW.u0, v: GLOW.v1 });
+    this.tri(a, b, c);
+    this.tri(a, c, d);
+    return this;
+  }
+
+  mesh(label: string): RenderMesh {
+    return build(this.g, label);
+  }
+
+  /** A band of half width `hw` along the points; texture `left` / `right` at its edges, `mid` on its line. */
+  private stroke(points: Pt[], hw: number, closed: boolean, left: Uv, right: Uv, mid: Uv): void {
+    const p = distinct(points, closed);
+    const n = p.length;
+    if (n < 2 || !(hw > 0)) return;
+    const base = this.g.n;
+    const side: Pt[] = [];
+    for (let k = 0; k < n; k++) {
+      const before = closed || k > 0 ? direction(p[(k + n - 1) % n], p[k]) : direction(p[k], p[k + 1]);
+      const after = closed || k < n - 1 ? direction(p[k], p[(k + 1) % n]) : before;
+      let tx = before.x + after.x;
+      let ty = before.y + after.y;
+      const l = Math.hypot(tx, ty);
+      if (l > 1e-6) {
+        tx /= l;
+        ty /= l;
+      } else {
+        tx = after.x;
+        ty = after.y;
+      }
+      // Wider at a bend, so the band keeps its width along both legs (never more than twice).
+      const w = hw / Math.max(0.5, tx * after.x + ty * after.y);
+      const s = { x: -ty, y: tx };
+      side.push(s);
+      this.vert(p[k].x + s.x * w, p[k].y + s.y * w, left);
+      this.vert(p[k].x - s.x * w, p[k].y - s.y * w, right);
+    }
+    const spans = closed ? n : n - 1;
+    for (let k = 0; k < spans; k++) {
+      const a = base + 2 * k;
+      const b = base + 2 * ((k + 1) % n);
+      this.tri(a, a + 1, b + 1);
+      this.tri(a, b + 1, b);
+    }
+    if (!closed) {
+      this.cap(p[0], side[0], hw, left, mid);
+      this.cap(p[n - 1], { x: -side[n - 1].x, y: -side[n - 1].y }, hw, right, mid);
+    }
+  }
+
+  /** Half a disc past a line end, from the `side` edge around to the other one. */
+  private cap(at: Pt, side: Pt, hw: number, rim: Uv, mid: Uv): void {
+    const c = this.vert(at.x, at.y, mid);
+    const first = this.g.n;
+    for (let k = 0; k <= CAP_STEPS; k++) {
+      const a = (k / CAP_STEPS) * Math.PI;
+      const co = Math.cos(a);
+      const si = Math.sin(a);
+      this.vert(at.x + (side.x * co - side.y * si) * hw, at.y + (side.x * si + side.y * co) * hw, rim);
+    }
+    for (let k = 0; k < CAP_STEPS; k++) this.tri(c, first + k, first + k + 1);
+  }
+
+  private vert(x: number, y: number, uv: Uv): number {
+    if (this.plane === "flat") return vertex(this.g, x, 0, -y, 0, 1, 0, uv.u, uv.v);
+    return vertex(this.g, x, y, 0, 0, 0, 1, uv.u, uv.v);
+  }
+
+  /** A triangle, turned if needed so it faces the drawing's normal. */
+  private tri(a: number, b: number, c: number): void {
+    const v = this.g.v;
+    const second = this.plane === "flat" ? 2 : 1;
+    const up = this.plane === "flat" ? -1 : 1;
+    const ax = v[a * STRIDE], ay = up * v[a * STRIDE + second];
+    const bx = v[b * STRIDE], by = up * v[b * STRIDE + second];
+    const cx = v[c * STRIDE], cy = up * v[c * STRIDE + second];
+    if ((bx - ax) * (cy - ay) - (by - ay) * (cx - ax) < 0) this.g.i.push(a, c, b);
+    else this.g.i.push(a, b, c);
+  }
+}
+
+// ------------------------------------------------------------------ skin
+
+/** An orthonormal frame: a print's root sits at `at`, facing `z`. */
+export interface Pose {
+  at: Vec3;
+  x: Vec3;
+  y: Vec3;
+  z: Vec3;
+}
+
+/**
+ * One mark of a print as a small grid in the frame of its print's root, `liftCm` off the surface.
+ * On a round thing (mark.axis, mark.radiusCm) the grid bends around the axis, so a fingertip wraps
+ * a tap lever the way skin does.
+ */
+export function skinPatch(mark: Mark, cell: MarkCell, root: Pose, liftCm: number, steps: number): RenderMesh {
+  const n = unit(mark.normal);
+  const along = unit(reject(mark.along, n));
+  const across = cross(along, n); // to the right of the way the finger points
+  const span = VIEW.print.spanOfCell;
+  const hl = mark.lengthCm / span / 2;
+  const hw = mark.widthCm / span / 2;
+  const uv = cellUv(cell);
+  const bent = mark.axis !== null && mark.radiusCm > 0;
+  const axis = bent ? unit(reject(mark.axis as Vec3, n)) : along;
+  const around = cross(axis, n);
+  const r = mark.radiusCm;
+
+  const g: Geo = { v: [], i: [], n: 0 };
+  for (let j = 0; j <= steps; j++) {
+    for (let i = 0; i <= steps; i++) {
+      const s = -1 + (2 * i) / steps;
+      const t = -1 + (2 * j) / steps;
+      const flat = add(scale(across, s * hw), scale(along, t * hl));
+      let offset: Vec3;
+      let normal: Vec3;
+      if (bent) {
+        const a = dot(flat, axis);
+        const turn = dot(flat, around) / r;
+        const c = Math.cos(turn);
+        const sn = Math.sin(turn);
+        offset = add(add(scale(axis, a), scale(around, (r + liftCm) * sn)), scale(n, (r + liftCm) * c - r));
+        normal = add(scale(n, c), scale(around, sn));
+      } else {
+        offset = add(flat, scale(n, liftCm));
+        normal = n;
+      }
+      const p = into(root, sub(add(mark.point, offset), root.at));
+      const q = into(root, normal);
+      const u = mark.left ? 1 - i / steps : i / steps;
+      vertex(g, p.x, p.y, p.z, q.x, q.y, q.z, uv.u0 + (uv.u1 - uv.u0) * u, uv.v0 + (uv.v1 - uv.v0) * (j / steps));
+    }
+  }
+  const row = steps + 1;
+  for (let j = 0; j < steps; j++) {
+    for (let i = 0; i < steps; i++) {
+      const a = j * row + i; // i runs across (right), j along: counter-clockwise seen from outside
+      g.i.push(a, a + 1, a + row + 1, a, a + row + 1, a + row);
+    }
+  }
+  return build(g, "skinPatch");
+}
+
+// ------------------------------------------------------------------ sprite and dots
+
+/** One atlas cell on a standing quad (facing +Z), centred at the origin. */
+export function sprite(widthCm: number, heightCm: number, cell: MarkCell): RenderMesh {
+  const uv = cellUv(cell);
+  const x = widthCm / 2;
+  const y = heightCm / 2;
+  const g: Geo = { v: [], i: [], n: 0 };
+  vertex(g, -x, -y, 0, 0, 0, 1, uv.u0, uv.v0);
+  vertex(g, x, -y, 0, 0, 0, 1, uv.u1, uv.v0);
+  vertex(g, x, y, 0, 0, 0, 1, uv.u1, uv.v1);
+  vertex(g, -x, y, 0, 0, 0, 1, uv.u0, uv.v1);
+  g.i.push(0, 1, 2, 0, 2, 3);
+  return build(g, "sprite");
+}
+
 const DOT_LON = 6;
 const DOT_LAT = 4;
 const DOT_MAX = 2400;
-const TAG = "[RawprintOverlayShapes] ";
 
-// ------------------------------------------------------------------ internals
-
-function newGeo(): Geo {
-  return { v: [], i: [], n: 0 };
-}
-
-/** Finite, non-negative length: a negative value mirrors to |x|, NaN / Infinity become 0. */
-function len(x: number): number {
-  return isFinite(x) ? Math.abs(x) : 0;
-}
-
-/** Integer clamped to [lo, hi]; undefined or non-finite falls back to def. */
-function intIn(x: number | undefined, def: number, lo: number, hi: number): number {
-  const k = x === undefined || !isFinite(x) ? def : Math.floor(x);
-  return Math.min(hi, Math.max(lo, k));
-}
-
-/** Appends one vertex and returns its index. */
-function vert(g: Geo, x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number): number {
-  g.v.push(x, y, z, nx, ny, nz, u, v);
-  return g.n++;
-}
-
-/** Vertex of a FLAT shape: XZ plane, normal +Y. */
-function flatVert(g: Geo, x: number, z: number, u: number, v: number): number {
-  return vert(g, x, 0, z, 0, 1, 0, u, v);
-}
-
-/** Vertex of a FACE shape: XY plane, normal +Z. */
-function faceVert(g: Geo, x: number, y: number, u: number, v: number): number {
-  return vert(g, x, y, 0, 0, 0, 1, u, v);
-}
-
-/** Triangle a-b-c, reordered when needed so its winding (CCW seen from the normal side) faces n. */
-function tri(g: Geo, a: number, b: number, c: number, nx: number, ny: number, nz: number): void {
-  const p = g.v;
-  const A = a * STRIDE, B = b * STRIDE, C = c * STRIDE;
-  const ux = p[B] - p[A], uy = p[B + 1] - p[A + 1], uz = p[B + 2] - p[A + 2];
-  const wx = p[C] - p[A], wy = p[C + 1] - p[A + 1], wz = p[C + 2] - p[A + 2];
-  const facing = (uy * wz - uz * wy) * nx + (uz * wx - ux * wz) * ny + (ux * wy - uy * wx) * nz;
-  if (facing < 0) g.i.push(a, c, b);
-  else g.i.push(a, b, c);
-}
-
-/** Two triangles over the convex perimeter a-b-c-d (either orientation), facing n. */
-function quad4(g: Geo, a: number, b: number, c: number, d: number, nx: number, ny: number, nz: number): void {
-  tri(g, a, b, c, nx, ny, nz);
-  tri(g, a, c, d, nx, ny, nz);
-}
-
-/** Axis-aligned FLAT rectangle between (x0, z0) and (x1, z1); UV planar over a w x d box at the origin. */
-function flatRect(g: Geo, x0: number, z0: number, x1: number, z1: number, w: number, d: number): void {
-  const su = w > EPS ? 1 / w : 0, sv = d > EPS ? 1 / d : 0;
-  const at = (x: number, z: number): number => flatVert(g, x, z, 0.5 + x * su, 0.5 - z * sv);
-  quad4(g, at(x0, z0), at(x1, z0), at(x1, z1), at(x0, z1), 0, 1, 0);
-}
-
-/** FACE stroke quad from A to B, half width hw, extended e0 before A and e1 past B; UV 0.5 + p * inv. */
-function stroke(g: Geo, ax: number, ay: number, bx: number, by: number, e0: number, e1: number, hw: number, inv: number): void {
-  const dx = bx - ax, dy = by - ay, l = Math.sqrt(dx * dx + dy * dy);
-  if (l <= EPS) return;
-  const tx = dx / l, ty = dy / l, nx = -ty * hw, ny = tx * hw;
-  const sx = ax - tx * e0, sy = ay - ty * e0, ex = bx + tx * e1, ey = by + ty * e1;
-  const at = (x: number, y: number): number => faceVert(g, x, y, 0.5 + x * inv, 0.5 + y * inv);
-  quad4(g, at(sx - nx, sy - ny), at(ex - nx, ey - ny), at(ex + nx, ey + ny), at(sx + nx, sy + ny), 0, 0, 1);
-}
-
-/** Triangle facing away from the origin (along its centroid direction). */
-function outward(g: Geo, a: number, b: number, c: number): void {
-  const p = g.v;
-  const A = a * STRIDE, B = b * STRIDE, C = c * STRIDE;
-  tri(g, a, b, c, p[A] + p[B] + p[C], p[A + 1] + p[B + 1] + p[C + 1], p[A + 2] + p[B + 2] + p[C + 2]);
-}
-
-/** Unit low-poly sphere at the origin: pole, 3 rings of 6, pole = 20 vertices, 36 outward triangles. */
-function sphereTemplate(): Geo {
-  const g = newGeo();
-  const north = vert(g, 0, 1, 0, 0, 1, 0, 0.5, 1);
-  for (let la = 1; la < DOT_LAT; la++) {
-    const phi = (la / DOT_LAT) * Math.PI, y = Math.cos(phi), s = Math.sin(phi);
-    for (let lo = 0; lo < DOT_LON; lo++) {
-      const th = (lo / DOT_LON) * TAU, x = Math.sin(th) * s, z = -Math.cos(th) * s;
-      vert(g, x, y, z, x, y, z, lo / DOT_LON, 1 - la / DOT_LAT);
-    }
-  }
-  const south = vert(g, 0, -1, 0, 0, -1, 0, 0.5, 0);
-  const last = 1 + (DOT_LAT - 2) * DOT_LON;
-  for (let lo = 0; lo < DOT_LON; lo++) {
-    const next = (lo + 1) % DOT_LON;
-    outward(g, north, 1 + lo, 1 + next);
-    for (let la = 0; la < DOT_LAT - 2; la++) {
-      const a = 1 + la * DOT_LON + lo, b = 1 + la * DOT_LON + next;
-      outward(g, a, a + DOT_LON, b + DOT_LON);
-      outward(g, a, b + DOT_LON, b);
-    }
-    outward(g, south, last + lo, last + next);
-  }
-  return g;
-}
-
-/** One zero-area triangle (three vertices at the origin): the smallest valid mesh, for empty input. */
-function degenerate(): Geo {
-  return { v: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0], i: [0, 1, 2], n: 3 };
-}
-
-function builderFor(g: Geo): MeshBuilder {
-  const b = new MeshBuilder([
-    { name: "position", components: 3 },
-    { name: "normal", components: 3, normalized: true },
-    { name: "texture0", components: 2 },
-  ]);
-  b.topology = MeshTopology.Triangles;
-  b.indexType = MeshIndexType.UInt16;
-  b.appendVerticesInterleaved(g.v);
-  b.appendIndices(g.i);
-  return b;
-}
-
-/** Uploads the geometry; empty, oversize or invalid data becomes the degenerate mesh, never a crash. */
-function build(g: Geo, label: string): RenderMesh {
-  if (g.n > MAX_VERTS) print(TAG + label + ": " + g.n + " vertices exceeds " + MAX_VERTS + "; using an empty mesh");
-  const src = g.n > MAX_VERTS || g.n === 0 || g.i.length === 0 ? degenerate() : g;
-  let b = builderFor(src);
-  if (!b.isValid()) {
-    print(TAG + label + ": mesh data invalid; using an empty mesh");
-    b = builderFor(degenerate());
-  }
-  b.updateMesh();
-  return b.getMesh();
-}
-
-// ------------------------------------------------------------------ FLAT shapes (XZ plane, normal +Y)
-
-/**
- * Annulus centred at the origin; radiusCm is the band's centre line, the band spans
- * radiusCm - widthCm/2 .. radiusCm + widthCm/2. Default 64 segments.
- * UV: u runs 0..1 clockwise from -Z (seen from above), v = 0 inner edge .. 1 outer edge.
- */
-export function ring(radiusCm: number, widthCm: number, segments?: number): RenderMesh {
-  const seg = intIn(segments, 64, 3, 4096);
-  const half = len(widthCm) / 2;
-  const r0 = Math.max(0, len(radiusCm) - half), r1 = len(radiusCm) + half;
-  const g = newGeo();
-  for (let k = 0; k <= seg; k++) {
-    const t = (k / seg) * TAU, dx = Math.sin(t), dz = -Math.cos(t);
-    flatVert(g, dx * r0, dz * r0, k / seg, 0);
-    flatVert(g, dx * r1, dz * r1, k / seg, 1);
-  }
-  for (let k = 0; k < seg; k++) quad4(g, 2 * k, 2 * k + 1, 2 * k + 3, 2 * k + 2, 0, 1, 0);
-  return build(g, "ring");
-}
-
-/** Filled disc centred at the origin, default 48 segments. UV: planar, u along +X, v toward -Z. */
-export function disc(radiusCm: number, segments?: number): RenderMesh {
-  const seg = intIn(segments, 48, 3, 4096);
-  const r = len(radiusCm), s = r > EPS ? 0.5 / r : 0;
-  const g = newGeo();
-  const c = flatVert(g, 0, 0, 0.5, 0.5);
-  for (let k = 0; k < seg; k++) {
-    const t = (k / seg) * TAU, x = Math.sin(t) * r, z = -Math.cos(t) * r;
-    flatVert(g, x, z, 0.5 + x * s, 0.5 - z * s);
-  }
-  for (let k = 0; k < seg; k++) tri(g, c, 1 + k, 1 + ((k + 1) % seg), 0, 1, 0);
-  return build(g, "disc");
-}
-
-/**
- * Rectangle outline centred at the origin: OUTER size widthCm (X) by depthCm (Z), lineCm drawn
- * inward from the outer edge (4 non-overlapping quads), plus an L bracket at each corner: arms
- * cornerCm long along both edges, 2 x lineCm wide inward. The bracket quads overlap the outline
- * (drawn twice, so the corners read brighter) but not each other: the X arm covers the corner
- * square, the Z arm continues past it. UV: planar over the outer box, u along +X, v toward -Z.
- */
-export function frame(widthCm: number, depthCm: number, lineCm: number, cornerCm: number): RenderMesh {
-  const w = len(widthCm), d = len(depthCm), hx = w / 2, hz = d / 2;
-  const lim = Math.min(hx, hz);
-  const l = Math.min(len(lineCm), lim);
-  const g = newGeo();
-  flatRect(g, -hx, -hz, hx, -hz + l, w, d); // far edge, full width
-  flatRect(g, -hx, hz - l, hx, hz, w, d); // near edge, full width
-  flatRect(g, -hx, -hz + l, -hx + l, hz - l, w, d); // left edge, between the two
-  flatRect(g, hx - l, -hz + l, hx, hz - l, w, d); // right edge, between the two
-  const c = len(cornerCm);
-  if (c > EPS && l > EPS) {
-    const a = Math.min(2 * l, lim);
-    const ax = Math.min(Math.max(c, a), hx), az = Math.min(Math.max(c, a), hz);
-    for (let sx = -1; sx <= 1; sx += 2) {
-      for (let sz = -1; sz <= 1; sz += 2) {
-        flatRect(g, sx * hx, sz * hz, sx * (hx - ax), sz * (hz - a), w, d);
-        if (az - a > EPS) flatRect(g, sx * hx, sz * (hz - a), sx * (hx - a), sz * (hz - az), w, d);
-      }
-    }
-  }
-  return build(g, "frame");
-}
-
-/**
- * count radial bars from innerCm to outerCm, each widthCm wide. Tick i points along
- * (sin(theta_i), 0, -cos(theta_i)) with theta_i = i * 2PI / count: tick 0 points to -Z, increasing
- * i runs clockwise seen from above; ticks(1, ...) is one bar toward -Z.
- * UV per tick: u = 0..1 across the bar, v = 0 inner end .. 1 outer end.
- */
-export function ticks(count: number, innerCm: number, outerCm: number, widthCm: number): RenderMesh {
-  const n = intIn(count, 0, 0, 16000);
-  const r0 = len(innerCm), r1 = len(outerCm), hw = len(widthCm) / 2;
-  const g = newGeo();
-  for (let k = 0; k < n; k++) {
-    const t = (k * TAU) / n, dx = Math.sin(t), dz = -Math.cos(t);
-    const px = -dz * hw, pz = dx * hw; // half width, across the bar
-    const a = flatVert(g, dx * r0 - px, dz * r0 - pz, 0, 0);
-    const b = flatVert(g, dx * r0 + px, dz * r0 + pz, 1, 0);
-    const c = flatVert(g, dx * r1 + px, dz * r1 + pz, 1, 1);
-    const e = flatVert(g, dx * r1 - px, dz * r1 - pz, 0, 1);
-    quad4(g, a, b, c, e, 0, 1, 0);
-  }
-  return build(g, "ticks");
-}
-
-// ------------------------------------------------------------------ FACE shapes (XY plane, normal +Z)
-
-/** Centred quad, widthCm along X, heightCm along Y. UV (0,0) bottom-left (-X,-Y) .. (1,1) top-right. */
-export function quad(widthCm: number, heightCm: number): RenderMesh {
-  const hw = len(widthCm) / 2, hh = len(heightCm) / 2;
-  const g = newGeo();
-  const bl = faceVert(g, -hw, -hh, 0, 0), br = faceVert(g, hw, -hh, 1, 0);
-  const tr = faceVert(g, hw, hh, 1, 1), tl = faceVert(g, -hw, hh, 0, 1);
-  quad4(g, bl, br, tr, tl, 0, 0, 1);
-  return build(g, "quad");
-}
-
-/**
- * Flat arrow pointing +X, lengthCm long and centred (tail -L/2, tip +L/2): head 0.45 L long and
- * 0.6 L wide at its base, shaft 0.22 L wide from the tail to the head base. The head is a fan from
- * the tip that shares the shaft's end edge (no T-junction, no overlap). UV: planar over the bounds.
- */
-export function arrow(lengthCm: number): RenderMesh {
-  const L = len(lengthCm);
-  const tail = -0.5 * L, tip = 0.5 * L, base = tip - 0.45 * L;
-  const sh = 0.11 * L, hh = 0.3 * L;
-  const su = L > EPS ? 1 / L : 0, sv = L > EPS ? 1 / (0.6 * L) : 0;
-  const g = newGeo();
-  const at = (x: number, y: number): number => faceVert(g, x, y, (x - tail) * su, (y + hh) * sv);
-  const t0 = at(tail, -sh), t1 = at(tail, sh), b0 = at(base, -sh), b1 = at(base, sh);
-  const h0 = at(base, -hh), h1 = at(base, hh), p = at(tip, 0);
-  quad4(g, t0, b0, b1, t1, 0, 0, 1); // shaft
-  tri(g, p, h1, b1, 0, 0, 1); // head, upper flank
-  tri(g, p, b1, b0, 0, 0, 1); // head, middle (on the shaft's end edge)
-  tri(g, p, b0, h0, 0, 0, 1); // head, lower flank
-  return build(g, "arrow");
-}
-
-/**
- * Check mark fitting a sizeCm square centred at the origin, stroke width lineCm: short stroke
- * (-0.38s, 0.02s) -> (-0.10s, -0.28s), long stroke (-0.10s, -0.28s) -> (0.40s, 0.32s). Each stroke
- * runs lineCm/2 past the joint, so the two quads overlap there. UV: planar over the square.
- */
-export function check(sizeCm: number, lineCm: number): RenderMesh {
-  const s = len(sizeCm), hw = len(lineCm) / 2, inv = s > EPS ? 1 / s : 0;
-  const g = newGeo();
-  stroke(g, -0.38 * s, 0.02 * s, -0.1 * s, -0.28 * s, 0, hw, hw, inv);
-  stroke(g, -0.1 * s, -0.28 * s, 0.4 * s, 0.32 * s, hw, 0, hw, inv);
-  return build(g, "check");
-}
-
-// ------------------------------------------------------------------ dots (orientation-free)
-
-/**
- * One low-poly sphere (6 longitude x 4 latitude, 20 vertices) of diameter dotCm at each LOCAL point.
- * Uses at most the first 2400 points; non-finite points are skipped. No points -> one zero-area
- * triangle, so the visual stays valid while hidden.
- */
+/** A small round bead (low-poly sphere) of diameter dotCm at each local point. */
 export function dots(points: Vec3[], dotCm: number): RenderMesh {
-  const count = points ? Math.min(points.length, DOT_MAX) : 0;
-  if (count === 0) return build(newGeo(), "dots");
-  const t = sphereTemplate(), tv = t.v, ti = t.i, stride = t.n * STRIDE, r = len(dotCm) / 2;
-  const v: number[] = new Array(count * stride);
-  const ix: number[] = new Array(count * ti.length);
-  let used = 0;
+  const g: Geo = { v: [], i: [], n: 0 };
+  const count = Math.min(points.length, DOT_MAX);
   for (let k = 0; k < count; k++) {
     const p = points[k];
-    if (!p || !isFinite(p.x) || !isFinite(p.y) || !isFinite(p.z)) continue;
-    const vo = used * stride, io = used * ti.length, base = used * t.n;
-    for (let j = 0; j < stride; j += STRIDE) {
-      v[vo + j] = p.x + tv[j] * r;
-      v[vo + j + 1] = p.y + tv[j + 1] * r;
-      v[vo + j + 2] = p.z + tv[j + 2] * r;
-      for (let q = 3; q < STRIDE; q++) v[vo + j + q] = tv[j + q];
-    }
-    for (let j = 0; j < ti.length; j++) ix[io + j] = base + ti[j];
-    used++;
+    if (isFinite(p.x) && isFinite(p.y) && isFinite(p.z)) bead(g, p, dotCm / 2);
   }
-  v.length = used * stride;
-  ix.length = used * ti.length;
-  return build({ v: v, i: ix, n: used * t.n }, "dots");
+  return build(g, "dots");
+}
+
+function bead(g: Geo, at: Vec3, r: number): void {
+  const put = (x: number, y: number, z: number): number =>
+    vertex(g, at.x + x * r, at.y + y * r, at.z + z * r, x, y, z, SOLID.u, SOLID.v);
+  const north = put(0, 1, 0);
+  for (let la = 1; la < DOT_LAT; la++) {
+    const phi = (la / DOT_LAT) * Math.PI;
+    for (let lo = 0; lo < DOT_LON; lo++) {
+      const th = (lo / DOT_LON) * TAU;
+      put(Math.sin(th) * Math.sin(phi), Math.cos(phi), Math.cos(th) * Math.sin(phi));
+    }
+  }
+  const south = put(0, -1, 0);
+  for (let lo = 0; lo < DOT_LON; lo++) {
+    const next = (lo + 1) % DOT_LON;
+    g.i.push(north, north + 1 + lo, north + 1 + next);
+    for (let la = 0; la < DOT_LAT - 2; la++) {
+      const a = north + 1 + la * DOT_LON + lo;
+      const b = north + 1 + la * DOT_LON + next;
+      g.i.push(a, a + DOT_LON, b + DOT_LON, a, b + DOT_LON, b);
+    }
+    const last = north + 1 + (DOT_LAT - 2) * DOT_LON;
+    g.i.push(south, last + next, last + lo);
+  }
 }
 
 // ------------------------------------------------------------------ materials + attach
 
-/** Clone of base with mainPass.baseColor = color (the project's Unlit materials; alpha multiplies texture alpha). */
+/** Clone of base with mainPass.baseColor = color (alpha multiplies the texture's alpha). */
 export function tinted(base: Material, color: vec4): Material {
   if (!base) throw new Error(TAG + "tinted: base material is missing");
   const m = base.clone();
@@ -344,4 +362,87 @@ export function attachVisual(parent: SceneObject, name: string, mesh: RenderMesh
   v.mesh = mesh;
   v.mainMaterial = material;
   return v;
+}
+
+// ------------------------------------------------------------------ internals
+
+function vertex(g: Geo, x: number, y: number, z: number, nx: number, ny: number, nz: number, u: number, v: number): number {
+  g.v.push(x, y, z, nx, ny, nz, u, v);
+  return g.n++;
+}
+
+/** The points without repeats and bad numbers (a repeat has no direction). */
+function distinct(points: Pt[], closed: boolean): Pt[] {
+  const out: Pt[] = [];
+  for (let k = 0; k < points.length; k++) {
+    const p = points[k];
+    if (!isFinite(p.x) || !isFinite(p.y)) continue;
+    const q = out[out.length - 1];
+    if (!q || Math.hypot(p.x - q.x, p.y - q.y) > 1e-5) out.push(p);
+  }
+  if (closed && out.length > 2) {
+    const a = out[0];
+    const b = out[out.length - 1];
+    if (Math.hypot(a.x - b.x, a.y - b.y) <= 1e-5) out.pop();
+  }
+  return out;
+}
+
+function direction(a: Pt, b: Pt): Pt {
+  const l = Math.hypot(b.x - a.x, b.y - a.y);
+  return { x: (b.x - a.x) / l, y: (b.y - a.y) / l };
+}
+
+function add(a: Vec3, b: Vec3): Vec3 { return { x: a.x + b.x, y: a.y + b.y, z: a.z + b.z }; }
+function sub(a: Vec3, b: Vec3): Vec3 { return { x: a.x - b.x, y: a.y - b.y, z: a.z - b.z }; }
+function scale(a: Vec3, k: number): Vec3 { return { x: a.x * k, y: a.y * k, z: a.z * k }; }
+function dot(a: Vec3, b: Vec3): number { return a.x * b.x + a.y * b.y + a.z * b.z; }
+function cross(a: Vec3, b: Vec3): Vec3 {
+  return { x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x };
+}
+function unit(a: Vec3): Vec3 {
+  const l = Math.sqrt(dot(a, a));
+  return l > 1e-9 ? scale(a, 1 / l) : { x: 0, y: 1, z: 0 };
+}
+/** a without its part along the unit vector n; any direction in n's plane when nothing is left. */
+function reject(a: Vec3, n: Vec3): Vec3 {
+  const d = sub(a, scale(n, dot(a, n)));
+  if (dot(d, d) > 1e-9) return d;
+  return cross(n, Math.abs(n.y) < 0.9 ? { x: 0, y: 1, z: 0 } : { x: 1, y: 0, z: 0 });
+}
+function into(pose: Pose, v: Vec3): Vec3 { return { x: dot(v, pose.x), y: dot(v, pose.y), z: dot(v, pose.z) }; }
+
+/** The frame of a print: facing the surface normal, y along the finger. */
+export function poseOf(point: Vec3, normal: Vec3, along: Vec3): Pose {
+  const z = unit(normal);
+  const y = unit(reject(along, z));
+  return { at: { x: point.x, y: point.y, z: point.z }, x: cross(y, z), y, z };
+}
+
+/** Uploads the geometry; empty, oversize or invalid data becomes one zero-area triangle, never a crash. */
+function build(g: Geo, label: string): RenderMesh {
+  if (g.n > MAX_VERTS) print(TAG + label + ": " + g.n + " vertices exceeds " + MAX_VERTS + "; using an empty mesh");
+  const usable = g.n > 0 && g.n <= MAX_VERTS && g.i.length > 0;
+  let b = builderFor(usable ? g : EMPTY);
+  if (!b.isValid()) {
+    print(TAG + label + ": mesh data invalid; using an empty mesh");
+    b = builderFor(EMPTY);
+  }
+  b.updateMesh();
+  return b.getMesh();
+}
+
+const EMPTY: Geo = { v: [0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0], i: [0, 1, 2], n: 3 };
+
+function builderFor(g: Geo): MeshBuilder {
+  const b = new MeshBuilder([
+    { name: "position", components: 3 },
+    { name: "normal", components: 3, normalized: true },
+    { name: "texture0", components: 2 },
+  ]);
+  b.topology = MeshTopology.Triangles;
+  b.indexType = MeshIndexType.UInt16;
+  b.appendVerticesInterleaved(g.v);
+  b.appendIndices(g.i);
+  return b;
 }

@@ -5,8 +5,10 @@
  * Owns:     the "DeviceTouchSource" SceneObject (child of RawprintMain), device route only.
  *           InteractionKit hands + WorldQueryModule hit tests along each index finger: a fingertip
  *           within `contactCm` of the world mesh is a 'World' touch (begin / update / end) with
- *           point and normal, one hand at a time. Hand points = index tips; mark points = the five
- *           fingertips of each tracked hand (the overlay draws them as glows).
+ *           point and normal, one hand at a time. The begin, and the updates while the rest of the
+ *           hand is still landing, carry the marks of every finger and the palm that are down on that
+ *           surface (Core/RawprintGrip). Hand points = index tips; tip points = the five fingertips
+ *           of each tracked hand (the overlay draws the raw glow on them).
  * Inputs:   contactCm (number, cm) — fingertip-to-surface distance that counts as a touch.
  * Must not: touch the overlay, UI or rules (it only calls the listener it is handed); read hands in
  *           onAwake; require WorldQueryModule at module top level; throw when World Query is missing
@@ -14,6 +16,9 @@
  */
 import type { RawprintTouchEvent, RawprintAim, RawprintTouchSource } from "./RawprintTouchSource";
 import { RAWPRINT_TARGETS } from "./RawprintSceneContracts";
+import { handMarks } from "./Core/RawprintGrip";
+import type { FingerPose } from "./Core/RawprintGrip";
+import type { Mark } from "./Core/RawprintRules";
 import { IK } from "InteractionKit.lspkg/IK";
 
 type IKHand = NonNullable<ReturnType<typeof IK.HandInputData.getHand>>;
@@ -24,6 +29,8 @@ const TAG = "[RawprintDeviceTouchSource]";
 const PROBE_HALF_CM = 4; // the ray runs from 4 cm behind the index tip to 4 cm past it
 const MIN_DIR_CM = 1e-3; // a shorter tip-to-joint segment gives no usable finger direction
 const STALE_SEC = 1.0; // a hit test still unanswered after this long is abandoned
+const LANDING_SEC = 0.4; // the other fingers of a hand land within this long of the first
+const MARK_SLACK_CM = 0.7; // they count as down a little farther off than the touching index tip
 
 function copyVec(v: vec3): vec3 { return new vec3(v.x, v.y, v.z); }
 function newProbe(): HandProbe { return { pending: false, req: 0, since: 0, tip: vec3.zero() }; }
@@ -33,7 +40,6 @@ export class RawprintDeviceTouchSource extends BaseScriptComponent implements Ra
   @input @widget(new SliderWidget(0.5, 4, 0.1)) @hint("Fingertip-to-surface distance that counts as a touch (cm)") contactCm: number = 1.5;
 
   readonly route: 'preview' | 'device' = 'device';
-  readonly markStyle: 'ring' | 'glow' = 'glow';
 
   private active = false;
   private listener: ((e: RawprintTouchEvent) => void) | null = null;
@@ -47,6 +53,7 @@ export class RawprintDeviceTouchSource extends BaseScriptComponent implements Ra
   private lastPoint: vec3 = vec3.zero();
   private lastNormal: vec3 = vec3.up();
   private anchor: vec3 | null = null;
+  private beganAt = 0;
 
   onAwake(): void {
     this.updateEvt = this.createEvent("UpdateEvent");
@@ -85,7 +92,10 @@ export class RawprintDeviceTouchSource extends BaseScriptComponent implements Ra
     return out;
   }
 
-  getMarkPoints(): vec3[] {
+  /** Real water runs by itself. */
+  setWashing(_washing: boolean): void {}
+
+  getTipPoints(): vec3[] {
     const out: vec3[] = [];
     for (const h of this.resolveHands()) {
       if (!h.isTracked()) continue;
@@ -193,8 +203,27 @@ export class RawprintDeviceTouchSource extends BaseScriptComponent implements Ra
     this.lastPoint = copyVec(point);
     this.lastNormal = normal.length > 1e-6 ? normal.normalize() : vec3.up();
     const begin = this.owner !== i;
-    if (begin) { this.owner = i; this.anchor = copyVec(point); }
-    this.emit(begin ? "begin" : "update");
+    if (begin) { this.owner = i; this.anchor = copyVec(point); this.beganAt = getTime(); }
+    const landing = begin || getTime() - this.beganAt <= LANDING_SEC;
+    this.emit(begin ? "begin" : "update", landing ? this.marksOf(this.hands[i]) : undefined);
+  }
+
+  /** The skin of this hand that is down on the touched surface. */
+  private marksOf(h: IKHand): Mark[] | undefined {
+    const finger = (kind: FingerPose["kind"], tip: vec3, upper: vec3, mid: vec3): FingerPose => ({ kind, tip, upper, mid });
+    const centre = h.getPalmCenter();
+    const marks = handMarks({
+      fingers: [
+        finger("tip", h.indexTip.position, h.indexUpperJoint.position, h.indexMidJoint.position),
+        finger("tip", h.middleTip.position, h.middleUpperJoint.position, h.middleMidJoint.position),
+        finger("tip", h.ringTip.position, h.ringUpperJoint.position, h.ringMidJoint.position),
+        finger("tip", h.pinkyTip.position, h.pinkyUpperJoint.position, h.pinkyMidJoint.position),
+        finger("thumb", h.thumbTip.position, h.thumbMidJoint.position, h.thumbKnuckle.position),
+      ],
+      palm: centre ? { centre, ahead: h.middleKnuckle.position.sub(h.wrist.position) } : null,
+      left: h.handType === "left",
+    }, this.lastPoint, this.lastNormal, (this.contactCm > 0 ? this.contactCm : 1.5) + MARK_SLACK_CM);
+    return marks.length > 0 ? marks : undefined;
   }
 
   private endContact(): void {
@@ -204,11 +233,11 @@ export class RawprintDeviceTouchSource extends BaseScriptComponent implements Ra
     this.anchor = null;
   }
 
-  private emit(phase: RawprintTouchEvent["phase"]): void {
+  private emit(phase: RawprintTouchEvent["phase"], marks?: Mark[]): void {
     if (!this.listener) return;
     const anchor = this.anchor ? copyVec(this.anchor) : null;
     const e: RawprintTouchEvent = { targetId: RAWPRINT_TARGETS.world, phase: phase,
-      point: copyVec(this.lastPoint), normal: copyVec(this.lastNormal), anchor: anchor };
+      point: copyVec(this.lastPoint), normal: copyVec(this.lastNormal), anchor: anchor, marks: marks };
     this.listener(e);
   }
 

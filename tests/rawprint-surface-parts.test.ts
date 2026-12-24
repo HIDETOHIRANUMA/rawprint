@@ -1,5 +1,5 @@
 // tests/rawprint-surface-parts.test.ts — node:test over touchParts in Assets/Scripts/Core/RawprintSurfaceHit.ts:
-// a touch on a thin stand-in (lever, faucet, fridge handle) lands on its visible parts (fix cycle 3).
+// a touch on a shaped stand-in (lever, faucet, fridge handle, mills) lands on its visible parts.
 // Run from the project folder: node --test 'tests/*.test.ts'   (Node 24 strips the types; no npm)
 import { test } from "node:test";
 import assert from "node:assert/strict";
@@ -11,7 +11,7 @@ import type { KitchenTouchable } from "../Assets/Scripts/Core/RawprintKitchenLay
 const TOL = 1e-6;
 const LIFT_CM = 0.2; // VIEW.print.liftCm
 const EYE: Vec3 = { x: 0, y: 0, z: 0 }; // preview camera at the origin, facing -Z
-const PINCH_OFFSET: Vec3 = { x: 0.22, y: 0.38, z: -0.78 }; // measured in cycle 2: puppet pinch = collider centre + this
+const PINCH_OFFSET: Vec3 = { x: 0.22, y: 0.38, z: -0.78 }; // measured in the preview: a simulated pinch = collider centre + this
 
 const v = (x: number, y: number, z: number): Vec3 => ({ x, y, z });
 const add = (a: Vec3, b: Vec3): Vec3 => v(a.x + b.x, a.y + b.y, a.z + b.z);
@@ -255,47 +255,57 @@ test("5. a tilted cylinder piece (direction axis): the eye ray lands on its side
   assert.ok(facingCos(r.normal, r.point, eye) > 0, "faces the camera");
 });
 
-test("6. lever, faucet, fridge handle from the preview camera: the print sits radius + 0.2 cm from the visible part's axis, facing it", () => {
-  const cases: Array<[string, "ray" | "closest", number]> = [
-    ["FaucetLeverTarget", "ray", 3], // the eye ray grazes the arm (0.41 cm from its axis, r 0.58)
-    ["FaucetTarget", "ray", 1], // the column
-    ["FridgeHandleTarget", "closest", 0], // the ray passes 2.47 cm from the bar's axis: its user-facing side
-  ];
-  for (const [name, via, part] of cases) {
+/** Where a simulated hand pinches a target: its collider's centre, a little off (target-local). */
+function pinchAt(t: KitchenTouchable): Vec3 {
+  return add(t.collider.centre || v(0, 0, 0), PINCH_OFFSET);
+}
+
+test("6. a pinch at each shaped thing's collider centre: the print lies on a visible part, facing the camera, where the collider alone would leave it in the air", () => {
+  for (const name of ["FaucetLeverTarget", "FaucetTarget", "FridgeHandleTarget", "SaltShakerTarget", "PepperMillTarget"]) {
     const t = thin(name);
     const parts = t.surfaceParts!;
     const eye = sub(EYE, t.position); // yaw 0: local = world - position
-    const r = touchParts(parts, eye, PINCH_OFFSET);
+    const pinch = pinchAt(t);
+    const r = touchParts(parts, eye, pinch);
     assert.ok(r, name);
-    assert.equal(r.via, via, name);
-    assert.equal(r.part, part, name);
     assertOnPart(parts, r, name);
-    const g = geo(parts[part]);
-    const print = add(r.point, scale(r.normal, LIFT_CM));
-    assert.ok(Math.abs(axisDistance(g, print) - (g.r + LIFT_CM)) < TOL, `${name}: print ${axisDistance(g, print)} from the axis`);
+    const g = geo(parts[r.part]);
+    assert.ok(g.a, `${name}: a cylinder`);
+    if (Math.abs(dot(r.normal, g.a!)) < 0.5) {
+      const print = add(r.point, scale(r.normal, LIFT_CM));
+      assert.ok(Math.abs(axisDistance(g, print) - (g.r + LIFT_CM)) < TOL, `${name}: print ${axisDistance(g, print)} from the axis`);
+    }
     const cos = facingCos(r.normal, r.point, eye);
-    assert.ok(cos >= (via === "ray" ? 0 : FACING_MIN_COS - 1e-9), `${name}: faces the camera (cos ${cos})`);
-    // Cycle 2 resolved onto the collider: that print floated beside the thin thing.
-    const box = touchSurface(t.collider as SurfaceShape, eye, PINCH_OFFSET);
-    assert.ok(box, name);
-    const off = Math.min(...parts.map((p) => gap(geo(p), box.point)));
-    assert.ok(off > 1.4, `${name}: the collider point was ${off} cm off the visible parts`);
+    assert.ok(cos >= (r.via === "ray" ? 0 : FACING_MIN_COS - 1e-9), `${name}: faces the camera (cos ${cos})`);
+    if (r.via === "closest") {
+      const brute = bruteFacing(parts, eye, pinch, 0.05, 0.1);
+      assert.ok(len(sub(r.point, pinch)) <= brute + 0.05, `${name}: closest ${len(sub(r.point, pinch))}, brute force ${brute}`);
+    }
   }
+  // The faucet is a bent tube in a big box: resolved onto the box, its print would float.
+  const faucet = thin("FaucetTarget");
+  const c = faucet.collider as { kind: "box"; size: Vec3; centre: Vec3 };
+  const eye = sub(sub(EYE, faucet.position), c.centre);
+  const box = touchSurface({ kind: "box", size: c.size }, eye, PINCH_OFFSET);
+  assert.ok(box);
+  const off = Math.min(...faucet.surfaceParts!.map((p) => gap(geo(p), add(box.point, c.centre))));
+  assert.ok(off > 1.4, `the collider point is ${off} cm off the visible parts`);
 });
 
-test("7. random touches on the three thin stand-ins from user-side eyes: part normals, first entries, closest facing points", () => {
+test("7. random touches on the three thinnest from user-side eyes: part normals, first entries, closest facing points", () => {
   for (const name of ["FaucetLeverTarget", "FaucetTarget", "FridgeHandleTarget"]) {
     const t = thin(name);
     const parts = t.surfaceParts!;
     const size = (t.collider as { size: Vec3 }).size;
+    const mid = t.collider.centre || v(0, 0, 0);
     let rays = 0;
     let misses = 0;
     for (let i = 0; i < 120; i++) {
       const az = ((rnd() - 0.5) * 120 * Math.PI) / 180;
       const el = ((rnd() * 50 - 10) * Math.PI) / 180;
       const dist = 60 + rnd() * 140;
-      const eye = v(dist * Math.sin(az) * Math.cos(el), dist * Math.sin(el), dist * Math.cos(az) * Math.cos(el));
-      const touch = v((rnd() - 0.5) * size.x, (rnd() - 0.5) * size.y, (rnd() - 0.5) * size.z);
+      const eye = add(mid, v(dist * Math.sin(az) * Math.cos(el), dist * Math.sin(el), dist * Math.cos(az) * Math.cos(el)));
+      const touch = add(mid, v((rnd() - 0.5) * size.x, (rnd() - 0.5) * size.y, (rnd() - 0.5) * size.z));
       const r = touchParts(parts, eye, touch);
       assert.ok(r, `${name} ${i}`);
       assertOnPart(parts, r, `${name} ${i}`);

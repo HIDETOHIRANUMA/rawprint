@@ -1,122 +1,90 @@
 /**
  * RawprintHandMarksView — where the hand is (plain class, no @component).
  *
- * Owns:      the aim highlight (a 5 cm near-white ring it builds under AimHighlight, laid on
- *            the aimed surface while the aim is on a target) and the raw-hand mark it builds
- *            under RawHandMark: a 3 cm raw-pink ring at the first mark point (preview, 'ring')
- *            or a pool of 10 two-layer pink glows at the fingertips, each facing the head
- *            (device, 'glow'), shown only while the hands are raw; their material clones.
- * Inputs:    constructor args only (no @input) — aimHost = AimHighlight, rawHost =
- *            RawHandMark, camera = the scene camera (glows face it), base = the shared light
- *            material (only cloned, never written), style = the overlay's colour inputs (raw
- *            pink is read once, here). Constructed by RawprintOverlay.onAwake (own objects and
- *            clones only); render() runs every frame.
+ * Owns:      the aim ring (small, laid on the aimed surface while the aim is on a kitchen thing:
+ *            near-white with clean hands, raw pink with raw ones) and the raw glow: a pool of soft
+ *            pink lights, one at each fingertip the touch source reports, facing the eye, while the
+ *            hands are raw; it fades as the wash goes on and ends in a cyan flash; their material
+ *            clones.
+ * Inputs:    constructor args only (no @input) — aimHost = AimHighlight, glowHost = RawHandMark,
+ *            base = the overlay's textured light material (only cloned, never written), style = the
+ *            overlay's colour inputs. Constructed by RawprintOverlay.onAwake (own objects and clones
+ *            only); render() runs every frame.
  * Must not:  hold rules state, disable AimHighlight or RawHandMark (it shows and hides only
  *            what it builds), or touch kitchen objects.
  */
-import type { RulesSnapshot } from "./Core/RawprintRules";
+import type { HandState } from "./Core/RawprintRules";
 import type { RawprintAim } from "./RawprintTouchSource";
-import { ring, disc, tinted, attachVisual } from "./RawprintOverlayShapes";
-import { OverlayPart, childOf, unitOrUp, upTo } from "./RawprintOverlayParts";
+import { Sketch, attachVisual, circle, sprite, tinted } from "./RawprintOverlayShapes";
+import { OverlayPart, OverlayTint, clamp01, easeOut, facing, unitOrUp, upTo } from "./RawprintOverlayParts";
 import type { OverlayStyle } from "./RawprintOverlayParts";
-import { VIEW, DERIVED_COLORS } from "./RawprintSceneContracts";
+import { BRIEF_COLORS, VIEW } from "./RawprintSceneContracts";
 
+/** Five fingertips of two hands. */
 const GLOW_POOL = 10;
-const GLOW_OUTER_ALPHA = 0.35;
-const GLOW_INNER_ALPHA = 0.5;
-const GLOW_INNER_LIFT_CM = 0.02;
+/** The glow swells up when the hands turn raw; clean hands flash once (s). */
+const GLOW_IN_S = 0.35;
+const CLEAN_FLASH_S = 1.1;
+/** What is left of the glow just before the wash is done. */
+const WASHED_LEVEL = 0.15;
 
 export class RawprintHandMarksView {
-  private readonly camTf: Transform;
   private readonly aim: OverlayPart;
-  private readonly aimTf: Transform;
-  private readonly rawRing: OverlayPart;
-  private readonly rawRingTf: Transform;
-  private readonly glows: OverlayPart[] = [];
-  private readonly glowTfs: Transform[] = [];
+  private readonly aimT: Transform;
+  private readonly aimTint: OverlayTint;
+  private readonly aimColor: vec4;
+  private readonly glows: { part: OverlayPart; t: Transform }[] = [];
+  private readonly glowTint: OverlayTint;
+  private lastHand: HandState = "clean";
+  private turnedAt = -Infinity;
 
-  constructor(aimHost: SceneObject, rawHost: SceneObject, camera: Camera, base: Material, style: OverlayStyle) {
-    const pink = style.rawPink;
-
+  constructor(aimHost: SceneObject, glowHost: SceneObject, base: Material, private readonly style: OverlayStyle) {
     const A = VIEW.aim;
-    const ac = DERIVED_COLORS.aimHighlight;
-    const aimVis = attachVisual(
-      aimHost,
-      "AimRing",
-      ring(A.ringRadiusCm, A.lineCm),
-      tinted(base, new vec4(ac[0], ac[1], ac[2], A.alpha))
-    );
+    const c = BRIEF_COLORS.neutralText;
+    this.aimColor = new vec4(c[0], c[1], c[2], 1);
+    this.aimTint = new OverlayTint(tinted(base, this.aimColor));
+    const ring = attachVisual(aimHost, "AimRing", new Sketch("flat").lit(circle(A.ringRadiusCm, 48), A.lineCm, true).mesh("aim"), this.aimTint.mat);
+    this.aim = new OverlayPart(ring);
+    this.aimT = ring.getSceneObject().getTransform();
 
-    const RH = VIEW.rawHand;
-    const rawVis = attachVisual(
-      rawHost,
-      "RawHandRing",
-      ring(RH.ringRadiusCm, RH.lineCm),
-      tinted(base, new vec4(pink.x, pink.y, pink.z, RH.alpha))
-    );
-    const outerMat = tinted(base, new vec4(pink.x, pink.y, pink.z, GLOW_OUTER_ALPHA));
-    const innerMat = tinted(base, new vec4(pink.x, pink.y, pink.z, GLOW_INNER_ALPHA));
-    const outerMesh = disc(RH.glowRadiusCm);
-    const innerMesh = disc(RH.glowRadiusCm / 2);
+    this.glowTint = new OverlayTint(tinted(base, style.rawPink));
+    const size = 2 * VIEW.rawHand.glowRadiusCm;
+    const mesh = sprite(size, size, "glow");
     for (let i = 0; i < GLOW_POOL; i++) {
-      const g = childOf(rawHost, "RawHandGlow_" + i);
-      const outer = attachVisual(g, "GlowOuter", outerMesh, outerMat);
-      const inner = attachVisual(outer.getSceneObject(), "GlowInner", innerMesh, innerMat);
-      inner.getSceneObject().getTransform().setLocalPosition(new vec3(0, GLOW_INNER_LIFT_CM, 0));
-      this.glows.push(new OverlayPart(g));
-      this.glowTfs.push(g.getTransform());
+      const g = attachVisual(glowHost, "RawHandGlow_" + i, mesh, this.glowTint.mat);
+      this.glows.push({ part: new OverlayPart(g), t: g.getSceneObject().getTransform() });
     }
-
-    this.camTf = camera.getTransform();
-    this.aim = new OverlayPart(aimVis);
-    this.aimTf = aimVis.getSceneObject().getTransform();
-    this.rawRing = new OverlayPart(rawVis);
-    this.rawRingTf = rawVis.getSceneObject().getTransform();
   }
 
-  /** Draws the aim highlight, then the raw-hand mark, for one frame. */
-  render(s: RulesSnapshot, aim: RawprintAim, pts: vec3[], style: "ring" | "glow"): void {
-    this.renderAim(aim);
-    this.renderRawHand(s, aim, pts, style);
-  }
-
-  private renderAim(aim: RawprintAim): void {
-    const p = aim ? aim.point : null;
-    const on = !!p && aim.targetId != null;
-    if (on && p) {
+  /** Draws the aim ring and the raw glow for one frame; `washed` is the wash's progress (0..1). */
+  render(hand: HandState, washed: number, aim: RawprintAim, tips: vec3[], eye: vec3, now: number): void {
+    if (hand !== this.lastHand) {
+      this.lastHand = hand;
+      this.turnedAt = now;
+    }
+    const raw = hand === "raw";
+    const p = aim.point;
+    const onThing = p !== null && aim.targetId !== null;
+    if (onThing && p) {
       const n = unitOrUp(aim.normal);
-      this.aimTf.setWorldPosition(p.add(n.uniformScale(VIEW.aim.liftCm)));
-      this.aimTf.setWorldRotation(upTo(n));
+      this.aimT.setWorldPosition(p.add(n.uniformScale(VIEW.aim.liftCm)));
+      this.aimT.setWorldRotation(upTo(n));
+      this.aimTint.set(raw ? this.style.rawPink : this.aimColor, VIEW.aim.alpha);
     }
-    this.aim.show(on);
-  }
+    this.aim.show(onThing);
 
-  private renderRawHand(s: RulesSnapshot, aim: RawprintAim, pts: vec3[], style: "ring" | "glow"): void {
-    const raw = s.hand === "raw";
-    const count = pts ? pts.length : 0;
-
-    const ringOn = raw && style === "ring" && count > 0 && !!pts[0];
-    if (ringOn) {
-      const n = unitOrUp(aim ? aim.normal : null);
-      this.rawRingTf.setWorldPosition(pts[0].add(n.uniformScale(VIEW.rawHand.liftCm)));
-      this.rawRingTf.setWorldRotation(upTo(n));
+    const since = now - this.turnedAt;
+    const level = raw ? easeOut(since / GLOW_IN_S) * (1 - (1 - WASHED_LEVEL) * clamp01(washed)) : 1 - clamp01(since / CLEAN_FLASH_S);
+    const count = level > 0 ? Math.min(tips.length, this.glows.length) : 0;
+    this.glowTint.set(raw ? this.style.rawPink : this.style.cleanCyan, VIEW.rawHand.alpha * level);
+    for (let i = 0; i < this.glows.length; i++) {
+      const g = this.glows[i];
+      g.part.show(i < count);
+      if (i >= count) continue;
+      const toEye = eye.sub(tips[i]);
+      const len = toEye.length;
+      g.t.setWorldPosition(len > 1e-3 ? tips[i].add(toEye.uniformScale(VIEW.rawHand.liftCm / len)) : tips[i]);
+      g.t.setWorldRotation(facing(tips[i], eye));
     }
-    this.rawRing.show(ringOn);
-
-    const glows = this.glows;
-    const glowCount = raw && style === "glow" ? Math.min(count, glows.length) : 0;
-    if (glowCount > 0) {
-      const cam = this.camTf.getWorldPosition();
-      for (let i = 0; i < glowCount; i++) {
-        const p = pts[i];
-        const tf = this.glowTfs[i];
-        tf.setWorldPosition(p);
-        const toCam = cam.sub(p);
-        const len = toCam.length;
-        tf.setWorldRotation(len > 1e-4 ? upTo(toCam.uniformScale(1 / len)) : quat.quatIdentity());
-        glows[i].show(true);
-      }
-    }
-    for (let i = glowCount; i < glows.length; i++) glows[i].show(false);
   }
 }

@@ -1,17 +1,20 @@
-// RawprintPathView — the dotted path from the raw zone through each unwiped print, in order.
-//
-// owns:     one child visual "DottedPathDots" under `root`, the dot list built from the last
-//           point set (root-local cm), and the colour of the material clone it is handed
-//           (base colour read once here; afterwards only its alpha changes).
-// inputs:   constructor args only — root: SceneObject (parent of the visual) and material:
-//           Material (raw-pink tinted, a dedicated clone this view owns). No @input: a plain
-//           class constructed by RawprintOverlay.onAwake, so the constructor touches nothing
-//           but its own visual. show() takes WORLD-cm points in path order.
-// must not: hold rules state or read the snapshot itself — it draws exactly the points it is
-//           given; allocate in show() when nothing changed (it runs every frame while shown).
-
+/**
+ * RawprintPathView — the dotted trail from the raw zone through each unwiped print, in order.
+ *
+ * Owns:     two child visuals under `root`: the trail's dots, built from the last point set (one
+ *           arch per hop, higher for longer hops), and the soft light that runs at its head while
+ *           it is drawn; their two material clones.
+ * Inputs:   constructor args only — root (parent of the visuals), base (the overlay's textured
+ *           light material, only cloned), style (the overlay's live colours). A plain class
+ *           constructed by RawprintOverlay.onAwake, so the constructor touches nothing but its own
+ *           visuals. show() takes WORLD-cm points in path order.
+ * Must not: hold rules state or read the snapshot itself — it draws exactly the points it is
+ *           given; allocate in show() when nothing changed (it runs every frame while shown).
+ */
 import type { Vec3 } from "./Core/RawprintRules";
-import { dots, attachVisual } from "./RawprintOverlayShapes";
+import { attachVisual, dots, sprite, tinted } from "./RawprintOverlayShapes";
+import { OverlayPart, OverlayTint, clamp01, facing } from "./RawprintOverlayParts";
+import type { OverlayStyle } from "./RawprintOverlayParts";
 import { VIEW } from "./RawprintSceneContracts";
 
 /** Two point sets closer than this (cm, per coordinate) share one dot list. */
@@ -20,19 +23,19 @@ const SAME_CM = 0.01;
 const SAMPLE_CM = 0.5;
 const MIN_SAMPLES = 16;
 
-/** Clamp to [0, 1]; NaN reads as 0. */
-function clamp01(v: number): number {
-  return v > 0 ? (v < 1 ? v : 1) : 0;
+/** How high the arch of a hop of `chord` cm stands over the straight line between its ends. */
+export function archOf(chord: number): number {
+  const P = VIEW.path;
+  return Math.min(P.archMaxCm, Math.max(P.archMinCm, chord * P.archOfChord));
 }
 
 /**
  * Dots along the chain of arches through `pts` (root-local cm): the first on pts[0], then one
  * every spacingCm of arc length, always one on the last point, at most maxDots in total.
- * Arch a -> b: p(t) = lerp(a, b, t) + (0, archCm * sin(pi t), 0), t in [0, 1].
+ * Hop a -> b: p(t) = lerp(a, b, t) + (0, arch * sin(pi t), 0), t in [0, 1].
  */
-function walkArches(pts: vec3[]): Vec3[] {
+function walkArches(pts: Vec3[]): Vec3[] {
   const spacing: number = VIEW.path.spacingCm;
-  const arch: number = VIEW.path.archCm;
   const cap: number = VIEW.path.maxDots;
   const first = pts[0];
   const out: Vec3[] = [{ x: first.x, y: first.y, z: first.z }];
@@ -48,7 +51,9 @@ function walkArches(pts: vec3[]): Vec3[] {
     const dx = b.x - a.x;
     const dy = b.y - a.y;
     const dz = b.z - a.z;
-    const steps = Math.max(MIN_SAMPLES, Math.ceil(Math.sqrt(dx * dx + dy * dy + dz * dz) / SAMPLE_CM));
+    const chord = Math.sqrt(dx * dx + dy * dy + dz * dz);
+    const arch = archOf(chord);
+    const steps = Math.max(MIN_SAMPLES, Math.ceil(chord / SAMPLE_CM));
     for (let k = 1; k <= steps; k++) {
       const t = k / steps;
       const qx = a.x + dx * t;
@@ -86,53 +91,58 @@ function walkArches(pts: vec3[]): Vec3[] {
 }
 
 export class RawprintPathView {
-  private readonly root: SceneObject;
-  private readonly material: Material;
-  private readonly visual: RenderMeshVisual;
-  private readonly base: vec4;
-  /** Alpha last written to the material; -1 is never a clamped value, so the first show() writes. */
-  private appliedAlpha = -1;
+  private readonly dotsVisual: RenderMeshVisual;
+  private readonly dotsTint: OverlayTint;
+  private readonly dotsPart: OverlayPart;
+  private readonly headT: Transform;
+  private readonly headTint: OverlayTint;
+  private readonly headPart: OverlayPart;
   /** WORLD-cm points (flat x, y, z) the dot list was built from: the cache key. */
   private readonly key: number[] = [];
   /** Every dot of the current path, root-local cm, in walk order. */
   private all: Vec3[] = [];
-  /** Dots currently in visual.mesh; -1 = the mesh does not match `all`. */
+  /** Dots currently in the mesh; -1 = the mesh does not match `all`. */
   private meshCount = -1;
 
-  constructor(root: SceneObject, material: Material) {
-    this.root = root;
-    this.material = material;
-    const c = material.mainPass.baseColor as vec4 | undefined;
-    if (!c) print("RawprintPathView: material has no baseColor; fading from white");
-    this.base = c ? new vec4(c.x, c.y, c.z, c.w) : new vec4(1, 1, 1, 1);
-    this.visual = attachVisual(root, "DottedPathDots", dots([], VIEW.path.dotCm), material);
-    this.visual.enabled = false;
+  constructor(private readonly root: SceneObject, base: Material, private readonly style: OverlayStyle) {
+    this.dotsTint = new OverlayTint(tinted(base, style.rawPink));
+    this.dotsVisual = attachVisual(root, "DottedPathDots", dots([], VIEW.path.dotCm), this.dotsTint.mat);
+    this.dotsPart = new OverlayPart(this.dotsVisual);
+    this.headTint = new OverlayTint(tinted(base, style.rawPink));
+    const size = 2 * VIEW.path.headGlowCm;
+    const head = attachVisual(root, "DottedPathHead", sprite(size, size, "glow"), this.headTint.mat);
+    this.headT = head.getSceneObject().getTransform();
+    this.headPart = new OverlayPart(head);
   }
 
   /** Show the first drawFraction of the dotted path through `points` (WORLD cm), at alpha. */
-  show(points: Vec3[], drawFraction: number, alpha: number): void {
+  show(points: Vec3[], drawFraction: number, alpha: number, eye: vec3): void {
     if (this.pointsChanged(points)) this.rebuild(points);
-
     const total = this.all.length;
     const visible = Math.min(total, Math.floor(clamp01(drawFraction) * total + 1e-6));
     if (visible > 0 && visible !== this.meshCount) {
-      this.visual.mesh = dots(this.all.slice(0, visible), VIEW.path.dotCm);
+      this.dotsVisual.mesh = dots(this.all.slice(0, visible), VIEW.path.dotCm);
       this.meshCount = visible;
     }
-    const on = visible > 0;
-    if (this.visual.enabled !== on) this.visual.enabled = on;
-
     const a = clamp01(alpha);
-    if (a !== this.appliedAlpha) {
-      this.appliedAlpha = a;
-      const b = this.base;
-      this.material.mainPass.baseColor = new vec4(b.x, b.y, b.z, b.w * a);
+    this.dotsPart.show(visible > 0);
+    this.dotsTint.set(this.style.rawPink, a);
+
+    const running = visible > 0 && drawFraction < 1;
+    this.headPart.show(running);
+    if (running) {
+      const q = this.all[visible - 1];
+      const at = this.root.getTransform().getWorldTransform().multiplyPoint(new vec3(q.x, q.y, q.z));
+      this.headT.setWorldPosition(at);
+      this.headT.setWorldRotation(facing(at, eye));
+      this.headTint.set(this.style.rawPink, a);
     }
   }
 
   /** Hide the path. The caches stay: a later show() with the same points does not rebuild. */
   hide(): void {
-    this.visual.enabled = false;
+    this.dotsPart.show(false);
+    this.headPart.show(false);
   }
 
   private pointsChanged(points: Vec3[]): boolean {
@@ -141,11 +151,7 @@ export class RawprintPathView {
     if (key.length !== n * 3) return true;
     for (let i = 0, j = 0; i < n; i++, j += 3) {
       const p = points[i];
-      if (
-        Math.abs(p.x - key[j]) > SAME_CM ||
-        Math.abs(p.y - key[j + 1]) > SAME_CM ||
-        Math.abs(p.z - key[j + 2]) > SAME_CM
-      ) {
+      if (Math.abs(p.x - key[j]) > SAME_CM || Math.abs(p.y - key[j + 1]) > SAME_CM || Math.abs(p.z - key[j + 2]) > SAME_CM) {
         return true;
       }
     }
@@ -168,9 +174,10 @@ export class RawprintPathView {
     }
     // WORLD -> root-local (the visual sits at identity under root, so root-local = visual-local).
     const inv = this.root.getTransform().getInvertedWorldTransform();
-    const local: vec3[] = [];
+    const local: Vec3[] = [];
     for (let i = 0; i < n; i++) {
-      local.push(inv.multiplyPoint(new vec3(points[i].x, points[i].y, points[i].z)));
+      const q = inv.multiplyPoint(new vec3(points[i].x, points[i].y, points[i].z));
+      local.push({ x: q.x, y: q.y, z: q.z });
     }
     this.all = walkArches(local);
   }

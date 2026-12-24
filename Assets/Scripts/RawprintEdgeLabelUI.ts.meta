@@ -29,9 +29,7 @@
   ExportUid: 00000000-0000-0000-0000-000000000000
   PackagePolicy: CanBeUnpacked
   ScriptInputsHidden:
-    labelColor: false
-    labelFormat: false
-    textHeightCm: false
+    {}
   ScriptTypesHidden:
     {}
   ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
@@ -41,13 +39,10 @@
   Attachments:
     []
   DefaultScriptInputs:
-    - labelFormat: "+{n}"
-      labelColor: !<Vec4> {x: 1.000000, y: 0.309800, z: 0.545100, w: 1.000000}
-      textHeightCm: 1.500000
+    -
+      {}
   ScriptTypes:
     -
       {}
   InputLines:
-    - '// @input string labelFormat = "+{n}" {"hint":"Words beside the edge arrow; {n} becomes the number of prints out of view"}'
-    - '// @input vec4 labelColor = {1,0.3098,0.5451,1} {"hint":"Colour of the text and its thin outline (brief raw pink #FF4F8B)", "widget":"color"}'
-    - '// @input float textHeightCm = 1.5 {"hint":"Text height in cm (em square); the brief asks for 1.5 cm at about 1 m", "widget":"slider", "min":0.5, "max":4, "step":0.1}'
+    []

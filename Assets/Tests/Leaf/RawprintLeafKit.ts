@@ -34,6 +34,7 @@ export const TARGET = {
   phone: "PhoneTarget",
   towel: "TowelTarget",
   fridge: "FridgeHandleTarget",
+  worktop: "WorktopTarget",
   washRing: "WashRing",
   card: "KitchenClearCard",
 } as const
@@ -41,7 +42,7 @@ export const TARGET = {
 /** RawprintMain.washDurationSeconds in the scene (the brief's 20 s). */
 export const WASH_SECONDS = 20
 
-/** RawprintMain's in-view radius for a print (half the 2.5 cm mark). */
+/** RawprintMain's in-view radius for a print (a fingertip). */
 export const PRINT_VIEW_RADIUS_CM = 1.25
 
 /** "(x, y, z)" with one decimal, for log lines. */
@@ -147,8 +148,8 @@ export function hasPrintNear(main: RawprintMain, p: vec3, cm: number = 0.5): boo
   return false
 }
 
-/** The live print SceneObject nearest `point` (its root sits 0.2 cm off the touched point). */
-export function printNear(point: vec3, maxCm: number = 1.5): {so: SceneObject; interactable: Interactable} {
+/** The live print SceneObject nearest `point` (its root sits in the middle of the hand's marks). */
+export function printNear(point: vec3, maxCm: number = 6): {so: SceneObject; interactable: Interactable} {
   const container = overlayObject("Prints")
   let best: SceneObject | null = null
   let bestD = Infinity

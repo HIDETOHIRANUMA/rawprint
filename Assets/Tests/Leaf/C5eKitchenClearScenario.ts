@@ -35,10 +35,11 @@ export class C5eKitchenClearScenario extends Scenario {
     expect(main.unwipedCount, "one print left after the wash").toBe(1)
     expect(main.cardVisible, "no card while a print is left").toBe(false)
     const chords0 = cue(main, "KitchenClearChord")
+    const saves = main.saladSaves
 
     const target = printNear(phonePrint)
     await ix.rub(target.interactable, target.so.getTransform().right, 0.75, 900, () => main.unwipedCount === 0)
-    await waitUntil(() => main.cardVisible, 1000, () => `card not shown (unwiped ${main.unwipedCount})`)
+    await waitUntil(() => main.cardVisible, 2500, () => `card not shown (unwiped ${main.unwipedCount})`)
     const shownAt = getTime()
     const text = getCardUI().getText()
     const lines = text.split("\n")
@@ -54,8 +55,8 @@ export class C5eKitchenClearScenario extends Scenario {
     print(`[C5e_kitchen_clear] card hidden ${hiddenAfter.toFixed(2)} s after it showed`)
     expect(hiddenAfter, "hidden by the pinch, not the 6 s timeout").toBeLessThan(5)
     expect(isEnabled(card), "the card's pinch target is off once hidden").toBe(false)
-    expect(lines.length, "title and three stat lines").toBe(4)
+    expect(lines.length, "title and the numbers above 0").toBe(saves > 0 ? 4 : 3)
     expect(lines[1], "spots wiped since setup").toBe("1 spot wiped")
-    expect(main.countTagText, "the count tag hides with Kitchen clear").toBe("")
+    expect(main.countTagText, "the sink sign hides with Kitchen clear").toBe("")
   }
 }

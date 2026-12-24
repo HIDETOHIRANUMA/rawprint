@@ -1,16 +1,16 @@
 /**
  * RawprintWashRingView — the wash ring over the sink (plain class, no @component).
  *
- * Owns:      one own root "WashRingVisuals" under the WashRing part (aim fill disc, band, 20
- *            progress ticks, so one switch shows the set); its three material clones (band and
- *            unfilled ticks, fill, filled ticks); the wash-ring Interactable (the one already on
- *            WashRing, else a new one over a flat cylinder collider, collider first); the
- *            trigger / hover subscriptions on it; and the ring's per-frame look: the 0.8 s
- *            completion flash, the raw-pink pulse, the cooking dim, the hover fill and the tick
- *            fill. It reports ring touches as RawprintTouchEvents through onTouch.
- * Inputs:    constructor args only (no @input) — host = WashRing (child of WashZone), base =
- *            the shared light material (only cloned, never written), style = the overlay's live
- *            colour / opacity inputs, onTouch = the touch sink. Constructed by
+ * Owns:      one own root "WashRingVisuals" under the WashRing part (aim fill, thin closed line,
+ *            20 round segments, one per second, so one switch shows the set); its material clones;
+ *            the wash-ring Interactable (the one already on WashRing, else a new one over a flat
+ *            cylinder collider, collider first); the trigger / hover subscriptions on it; and the
+ *            ring's per-frame look: a slow pink pulse while the hands are raw, segments filling in
+ *            cyan while they are held over the sink, the flash when the wash is done, a quiet thin
+ *            line the rest of the time. It reports ring touches as RawprintTouchEvents.
+ * Inputs:    constructor args only (no @input) — host = WashRing (child of WashZone), base = the
+ *            overlay's textured light material (only cloned, never written), style = the overlay's
+ *            live colour / opacity inputs, onTouch = the touch sink. Constructed by
  *            RawprintOverlay.onAwake (own objects, components and clones only); start() runs
  *            from the overlay's OnStart, release() from its OnDestroy, render() every frame.
  * Must not:  hold rules state (it draws only the snapshot it is handed); subscribe before
@@ -19,33 +19,25 @@
  */
 import type { RulesSnapshot } from "./Core/RawprintRules";
 import type { RawprintTouchEvent } from "./RawprintTouchSource";
-import { ring, disc, ticks, tinted, attachVisual } from "./RawprintOverlayShapes";
-import { OverlayPart, OverlayTint, childOf } from "./RawprintOverlayParts";
+import { Sketch, arcLine, attachVisual, circle, tinted } from "./RawprintOverlayShapes";
+import { OverlayPart, OverlayTint, breath, childOf, easeOut } from "./RawprintOverlayParts";
 import type { OverlayStyle } from "./RawprintOverlayParts";
 import { RAWPRINT_TARGETS, VIEW, TIMING } from "./RawprintSceneContracts";
 import { Interactable } from "InteractionKit.lspkg/Components/Interaction/Interactable/Interactable";
 import type { InteractorEvent } from "InteractionKit.lspkg/Core/Interactor/InteractorEvent";
 
-/** A completed wash flashes the full cyan ring for this long (s). */
-const WASH_FLASH_S = 0.8;
-
-interface TickSlot {
-  rmv: RenderMeshVisual;
-  filled: boolean;
-}
+/** What a segment shows: still to go, the second under way, done. */
+type Fill = "ahead" | "now" | "done";
 
 export class RawprintWashRingView {
-  private readonly host: SceneObject;
   private readonly hostTf: Transform;
-  private readonly style: OverlayStyle;
-  private readonly onTouch: (e: RawprintTouchEvent) => void;
-  /** Wash ring band; the unfilled ticks share this material. */
-  private readonly ringTint: OverlayTint;
+  private readonly lineTint: OverlayTint;
   private readonly discTint: OverlayTint;
-  private readonly tickFilled: Material;
+  private readonly tints: Record<Fill, OverlayTint>;
   private readonly wash: OverlayPart;
   private readonly disc: OverlayPart;
-  private readonly ticks: TickSlot[] = [];
+  private readonly segmentsPart: OverlayPart;
+  private readonly segments: { rmv: RenderMeshVisual; fill: Fill }[] = [];
 
   private interactable: Interactable | null;
   private readonly unsubs: (() => void)[] = [];
@@ -54,35 +46,37 @@ export class RawprintWashRingView {
   private itOn = true;
   private hovered = false;
   private lastCompleted = -1;
-  private flashUntil = -1;
+  private flashFrom = -Infinity;
 
-  constructor(host: SceneObject, base: Material, style: OverlayStyle, onTouch: (e: RawprintTouchEvent) => void) {
-    this.host = host;
+  constructor(
+    private readonly host: SceneObject,
+    base: Material,
+    private readonly style: OverlayStyle,
+    private readonly onTouch: (e: RawprintTouchEvent) => void
+  ) {
     this.hostTf = host.getTransform();
-    this.style = style;
-    this.onTouch = onTouch;
     const cyan = style.cleanCyan;
-    this.ringTint = new OverlayTint(tinted(base, cyan));
-    this.discTint = new OverlayTint(tinted(base, cyan));
-    this.tickFilled = tinted(base, new vec4(cyan.x, cyan.y, cyan.z, 1));
+    const own = (): OverlayTint => new OverlayTint(tinted(base, cyan));
+    this.lineTint = own();
+    this.discTint = own();
+    this.tints = { ahead: own(), now: own(), done: own() };
 
-    // One own root (fill, band, ticks) so one switch shows the set; the Interactable and
-    // its collider stay on the host itself.
-    const WR = VIEW.washRing;
-    const washRoot = childOf(host, "WashRingVisuals");
-    const fillVis = attachVisual(washRoot, "WashRingFill", disc(WR.radiusCm), this.discTint.mat);
-    attachVisual(washRoot, "WashRingBand", ring(WR.radiusCm, WR.lineCm), this.ringTint.mat);
-    const tickOuter = WR.radiusCm - WR.lineCm / 2;
-    const tickMesh = ticks(1, tickOuter - WR.tickLengthCm, tickOuter, WR.tickWidthCm);
-    for (let i = 0; i < WR.tickCount; i++) {
-      // Tick i points along (sin theta, 0, -cos theta), theta = 2 pi i / count:
-      // tick 0 at the far side, filling clockwise.
-      const holder = childOf(washRoot, "WashTick_" + i);
-      holder.getTransform().setLocalRotation(quat.angleAxis(-(2 * Math.PI * i) / WR.tickCount, vec3.up()));
-      this.ticks.push({ rmv: attachVisual(holder, "WashTickVisual", tickMesh, this.ringTint.mat), filled: false });
+    const W = VIEW.washRing;
+    const root = childOf(host, "WashRingVisuals");
+    const disc = attachVisual(root, "WashRingFill", new Sketch("flat").disc({ x: 0, y: 0 }, W.lineRadiusCm).mesh("disc"), this.discTint.mat);
+    attachVisual(root, "WashRingLine", new Sketch("flat").lit(circle(W.lineRadiusCm), W.lineCm, true).mesh("line"), this.lineTint.mat);
+    const segments = childOf(root, "WashRingSegments");
+    const step = (2 * Math.PI) / W.segments;
+    const half = step / 2 - (W.gapCm + W.segmentCm) / 2 / W.radiusCm; // round ends stick out by half a width
+    for (let i = 0; i < W.segments; i++) {
+      // The first one starts at the far side; they fill clockwise.
+      const mid = (i + 0.5) * step;
+      const mesh = new Sketch("flat").lit(arcLine(W.radiusCm, mid - half, mid + half, 6), W.segmentCm).mesh("segment");
+      this.segments.push({ rmv: attachVisual(segments, "WashSegment_" + i, mesh, this.tints.ahead.mat), fill: "ahead" });
     }
-    this.wash = new OverlayPart(washRoot);
-    this.disc = new OverlayPart(fillVis);
+    this.wash = new OverlayPart(root);
+    this.disc = new OverlayPart(disc);
+    this.segmentsPart = new OverlayPart(segments);
     this.interactable = this.findOrCreateInteractable();
   }
 
@@ -117,9 +111,8 @@ export class RawprintWashRingView {
 
   /** OnDestroy: drop every subscription start() made. */
   release(): void {
-    const u = this.unsubs;
-    for (let i = 0; i < u.length; i++) u[i]();
-    u.length = 0;
+    for (let i = 0; i < this.unsubs.length; i++) this.unsubs[i]();
+    this.unsubs.length = 0;
   }
 
   /** The wash spot is placed: the ring becomes touchable (once started). */
@@ -128,50 +121,47 @@ export class RawprintWashRingView {
     this.setInteractable(true);
   }
 
-  /** Draws the ring for one snapshot: flash, pulse, dim, hover fill and ticks. */
+  /** Draws the ring for one snapshot. */
   render(s: RulesSnapshot, now: number): void {
-    const st = this.style;
-    const dim = st.dimOpacity;
-
-    // A completed wash flashes the full cyan ring for WASH_FLASH_S.
     const done = s.wash.completed;
-    if (this.lastCompleted < 0 || done < this.lastCompleted) {
-      this.lastCompleted = done;
-    } else if (done > this.lastCompleted) {
-      this.lastCompleted = done;
-      this.flashUntil = now + WASH_FLASH_S;
-    }
-    const flashing = now < this.flashUntil && now >= this.flashUntil - WASH_FLASH_S;
+    if (this.lastCompleted >= 0 && done > this.lastCompleted) this.flashFrom = now;
+    this.lastCompleted = done;
 
-    const washOn = s.setup.washSpot;
-    this.wash.show(washOn);
-    this.setInteractable(this.placed && washOn);
-    if (!washOn) return;
+    const on = s.setup.washSpot;
+    this.wash.show(on);
+    this.setInteractable(this.placed && on);
+    if (!on) return;
 
-    let col = st.cleanCyan;
-    let a = 1;
-    if (!flashing && s.cooking) {
-      if (s.hand === "raw") {
-        col = st.rawPink;
-        a = pulse(now);
-      } else {
-        a = dim;
-      }
-    }
-    if (this.hovered) a = 1;
-    this.ringTint.set(col, a);
-    this.disc.show(this.hovered);
-    if (this.hovered) this.discTint.set(col, VIEW.washRing.discFillAlpha);
+    const st = this.style;
+    const W = VIEW.washRing;
+    const sinceDone = now - this.flashFrom;
+    const flashing = sinceDone >= 0 && sinceDone < TIMING.washFlashS;
+    const washing = s.wash.holding || s.wash.seconds > 0;
+    const raw = s.cooking && s.hand === "raw";
 
-    const n = this.ticks.length;
-    let filled = flashing ? n : Math.floor(s.wash.progress * n + 1e-6);
-    filled = filled < 0 ? 0 : filled > n ? n : filled;
+    // Which colour, and how loud: the ring speaks up only when there is something to wash.
+    const col = raw && !washing && !flashing ? st.rawPink : st.cleanCyan;
+    const beat = TIMING.pulseMinAlpha + (TIMING.pulseMaxAlpha - TIMING.pulseMinAlpha) * breath(now, TIMING.pulsePeriodS);
+    const fade = flashing ? 1 - easeOut(sinceDone / TIMING.washFlashS) : 0;
+    const quiet = s.cooking && !raw && !washing;
+    this.segmentsPart.show(!quiet || flashing);
+    this.lineTint.set(col, this.hovered || washing || flashing ? 1 : raw ? beat : s.cooking ? st.dimOpacity : 1);
+    this.disc.show(this.hovered && !quiet);
+    if (this.hovered && !quiet) this.discTint.set(col, W.discAlpha);
+
+    const n = this.segments.length;
+    const run = s.wash.progress * n;
+    const full = flashing ? n : Math.floor(run + 1e-6);
+    const part = run - Math.floor(run + 1e-6);
+    this.tints.ahead.set(col, washing ? W.unlitAlpha : raw ? beat : 1);
+    this.tints.now.set(col, W.unlitAlpha + (1 - W.unlitAlpha) * Math.max(0, part));
+    this.tints.done.set(st.cleanCyan, flashing ? fade : 1);
     for (let i = 0; i < n; i++) {
-      const slot = this.ticks[i];
-      const f = i < filled;
-      if (slot.filled !== f) {
-        slot.filled = f;
-        slot.rmv.mainMaterial = f ? this.tickFilled : this.ringTint.mat;
+      const slot = this.segments[i];
+      const fill: Fill = i < full ? "done" : washing && i === full ? "now" : "ahead";
+      if (slot.fill !== fill) {
+        slot.fill = fill;
+        slot.rmv.mainMaterial = this.tints[fill].mat;
       }
     }
   }
@@ -183,11 +173,11 @@ export class RawprintWashRingView {
     const host = this.host;
     const found = host.getComponent(Interactable.getTypeName()) as Interactable | null;
     if (found && !isNull(found)) return found;
-    const WR = VIEW.washRing;
+    const W = VIEW.washRing;
     const collider = host.createComponent("Physics.ColliderComponent") as ColliderComponent;
     const cyl = Shape.createCylinderShape();
-    cyl.radius = WR.hitRadiusCm;
-    cyl.length = WR.hitLengthCm;
+    cyl.radius = W.hitRadiusCm;
+    cyl.length = W.hitLengthCm;
     cyl.axis = Axis.Y;
     collider.shape = cyl;
     return host.createComponent(Interactable.getTypeName()) as Interactable;
@@ -232,11 +222,4 @@ export class RawprintWashRingView {
     this.interactable.enabled = on;
     if (!on) this.hovered = false;
   }
-}
-
-/** The slow raw-pink pulse: alpha between pulseMinAlpha and pulseMaxAlpha every pulsePeriodS. */
-function pulse(now: number): number {
-  const T = TIMING;
-  const wave = 0.5 - 0.5 * Math.cos((2 * Math.PI * now) / T.pulsePeriodS);
-  return T.pulseMinAlpha + (T.pulseMaxAlpha - T.pulseMinAlpha) * wave;
 }

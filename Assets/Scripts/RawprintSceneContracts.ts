@@ -31,29 +31,13 @@ export const CONTROLLER_NAMES = {
 
 // --- Stand-in kitchen (preview only; switched off on a device) -------------------------
 
-/** The 14 stand-in meshes: each is `<Name>` with a `<Name>Mesh` child holding the GLB. */
-export const STAND_IN_MESH_NAMES = [
-  "Counter",
-  "Backsplash",
-  "CuttingBoard",
-  "ChickenThighs",
-  "SaladBowl",
-  "SinkBasin",
-  "Faucet",
-  "FaucetLever",
-  "SaltShaker",
-  "PepperMill",
-  "Phone",
-  "Towel",
-  "Fridge",
-  "FridgeHandle",
-] as const;
-export const MESH_CHILD_SUFFIX = "Mesh";
+/** The two baked models of the preview kitchen, both placed at the world origin (the user's eye). */
+export const STAND_IN_MODEL_NAMES = ["PreviewKitchenModel", "PreviewWaterModel"] as const;
 
 /** Touch-target SceneObjects are named `<id>Target`; the touch id is the name without it. */
 export const TARGET_SUFFIX = "Target";
 
-/** The 9 stand-in touch ids, in the plan's order. */
+/** The 10 stand-in touch ids. */
 export const STAND_IN_TARGET_IDS = [
   "CuttingBoard",
   "Faucet",
@@ -64,6 +48,7 @@ export const STAND_IN_TARGET_IDS = [
   "Phone",
   "Towel",
   "FridgeHandle",
+  "Worktop",
 ] as const;
 
 /** "SaltShakerTarget" -> "SaltShaker"; a name without the suffix is returned unchanged. */
@@ -79,6 +64,19 @@ export const ANCHOR_NAMES = {
   washSpot: "WashSpotAnchor", // Faucet touches (sink rim centre)
   bowl: "SaladAnchor", // SaladBowl touches (bowl rim centre)
 } as const;
+
+/** The running water: the two nodes of PreviewWater.glb, and where each one turns (world cm). */
+export const KITCHEN_WATER: {
+  stream: string;
+  ripple: string;
+  spoutCm: readonly [number, number, number];
+  floorCm: readonly [number, number, number];
+} = {
+  stream: "WaterStream",
+  ripple: "WaterRipple",
+  spoutCm: [73, -50.3, -58.3], // the mouth of the spray head
+  floorCm: [73, -91.8, -58.3], // where the stream lands in the basin
+};
 
 // --- Overlay (light) parts, all under RawprintOverlay -----------------------------------
 
@@ -135,6 +133,38 @@ export function parsePrintTargetId(targetId: string): number | null {
   return isNaN(n) ? null : n;
 }
 
+// --- The drawings in RawprintMarks.png ----------------------------------------------------
+
+/** Side of the square atlas (px). */
+export const MARK_ATLAS_PX = 1024;
+
+/**
+ * Where each drawing sits: x, y, width, height in pixels from the top left. The same table as CELLS
+ * in tools/make_marks_atlas.py, which draws them.
+ */
+export const MARK_CELLS = {
+  palm: [0, 0, 512, 512],
+  tipLoop: [512, 0, 256, 256],
+  tipWhorl: [768, 0, 256, 256],
+  thumb: [512, 256, 256, 256],
+  tipArch: [768, 256, 256, 256],
+  fingerA: [0, 512, 128, 512],
+  fingerB: [128, 512, 128, 512],
+  fingerC: [256, 512, 128, 512],
+  fingerD: [384, 512, 128, 512],
+  glow: [512, 512, 256, 256],
+  sparkle: [768, 512, 256, 256],
+} as const;
+
+export type MarkCell = keyof typeof MARK_CELLS;
+
+/** A cell as texture coordinates: left, bottom, right, top (v runs up). */
+export function cellUv(cell: MarkCell): { u0: number; v0: number; u1: number; v1: number } {
+  const c = MARK_CELLS[cell];
+  const s = MARK_ATLAS_PX;
+  return { u0: c[0] / s, v0: 1 - (c[1] + c[3]) / s, u1: (c[0] + c[2]) / s, v1: 1 - c[1] / s };
+}
+
 // --- Audio ------------------------------------------------------------------------------
 
 export const AUDIO_CUE_NAMES = [
@@ -160,9 +190,10 @@ export const ASSET_PATHS = {
     WipeTick: "Assets/GeneratedSFX/WipeTick.wav",
     KitchenClearChord: "Assets/GeneratedSFX/KitchenClearChord.wav",
   },
-  meshDir: "Assets/GeneratedMeshes/",
-  fingerprintTexture: "Assets/Textures/RawprintFingerprint.png",
-  lightMaterial: "Assets/Materials/RawprintLight.mat",
+  previewKitchen: "Assets/PreviewKitchen/PreviewKitchen.glb",
+  previewWater: "Assets/PreviewKitchen/PreviewWater.glb",
+  marksTexture: "Assets/Textures/RawprintMarks.png",
+  font: "Assets/Fonts/Rubik-SemiBold.ttf",
   printMaterial: "Assets/Materials/RawprintPrint.mat",
 } as const;
 
@@ -176,50 +207,60 @@ export const BRIEF_COLORS = {
   neutralText: [0.9569, 0.9686, 0.9804], // #F4F7FA
 } as const;
 
-export const DERIVED_COLORS = {
-  printRim: [1.0, 0.6549, 0.7725], // raw pink lightened halfway to white
-  aimHighlight: [0.9569, 0.9686, 0.9804], // near-white
-} as const;
-
 // --- View sizes (cm) that are not Inspector inputs ----------------------------------------
 
 export const VIEW = {
-  rawZone: { widthCm: 40, depthCm: 28, lineCm: 0.5, cornerCm: 6, liftCm: 0.3 },
+  /** Soft light around a drawn line: the halo reaches this many line widths to each side. */
+  halo: { reach: 3.2, alpha: 0.34 },
+  rawZone: { widthCm: 40, depthCm: 28, lineCm: 0.22, cornerCm: 5.5, cornerLineCm: 0.75, cornerRadiusCm: 2.2, liftCm: 0.3 },
   washRing: {
-    radiusCm: 20, // 40 cm across (ring centre line)
-    lineCm: 1,
-    tickCount: 20, // one per second of the 20 s wash
-    tickLengthCm: 3, // drawn inward from the ring's inner edge
-    tickWidthCm: 0.6,
-    discFillAlpha: 0.12, // faint fill of the whole disc while aimed at
-    hitRadiusCm: 20, // Interactable cylinder, axis Y, covers the whole disc
+    radiusCm: 18, // 36 cm across at the middle of the segments: fits a 40 cm deep basin
+    segments: 20, // one per second of the 20 s wash
+    segmentCm: 1.0, // how wide a segment is ...
+    gapCm: 1.9, // ... and the gap to the next one
+    lineCm: 0.16, // the thin closed line inside the segments
+    lineRadiusCm: 16.6,
+    unlitAlpha: 0.24,
+    discAlpha: 0.1, // faint fill of the whole disc while aimed at
+    hitRadiusCm: 19.5, // Interactable cylinder, axis Y, covers the whole disc
     hitLengthCm: 1,
   },
-  saladRing: { radiusCm: 15, lineCm: 0.5 }, // 30 cm across at rim height
+  saladRing: { radiusCm: 15.8, lineCm: 0.42, tickCount: 60, tickLengthCm: 0.8, tickCm: 0.16, tickGapCm: 0.7, warnGrow: 0.05 },
   print: {
-    markCm: 2.5, // the ridge oval
-    quadCm: 3.2, // texture quad (ridge oval + soft halo)
-    liftCm: 0.2, // off the touched surface, facing out
-    hitBoxCm: { x: 5, y: 5, z: 1 }, // z is along the surface normal
-    rimRadiusCm: 1.4, // thin light rim just outside the ridge oval
-    rimLineCm: 0.12,
-    rimOvalX: 0.82, // the ridge oval is 82% as wide as tall
-    hoverAlpha: 1.0, // a hovered print shows at full alpha
+    spanOfCell: 0.84, // the drawn skin fills this part of its atlas cell
+    liftCm: 0.12, // off the touched surface, facing out
+    gridSteps: 10, // a mark is a grid this fine, so it can wrap around a thin tube
+    hitPadCm: 1.4, // the touch box reaches this far past the marks ...
+    hitMinCm: 5, // ... and is never smaller than this
+    hitDepthCm: 1,
+    stampS: 0.32, // a fresh mark presses down from stampScale to 1 and flashes
+    stampScale: 1.35,
+    flashS: 0.9,
+    litPopS: 0.5, // the swell as the trail reaches a print
+    litPopScale: 1.2,
+    beaconMinCm: 3.4, // the ring that opens around a lit print ...
+    beaconPadCm: 1.3, // ... stands this far off its marks
+    beaconLineCm: 0.2,
+    beaconAlpha: 0.6,
+    glowOfRing: 1.5, // the soft light around a lit print reaches this many ring radii ...
+    glowAlpha: 0.8, // ... this strong in its middle, next to the ring
+    beaconBreathS: 2.4,
   },
-  path: { dotCm: 0.5, spacingCm: 2, archCm: 10, maxDots: 1200 },
-  arrow: { lengthCm: 4, distanceCm: 100, insetFraction: 0.12, labelOffsetCm: 4 },
-  aim: { ringRadiusCm: 2.5, lineCm: 0.25, liftCm: 0.3, alpha: 0.9 }, // 5 cm near-white ring
-  rawHand: { ringRadiusCm: 1.5, lineCm: 0.25, liftCm: 0.35, glowRadiusCm: 0.9, alpha: 0.85 }, // 3 cm ring
+  path: { dotCm: 0.5, spacingCm: 2.2, archOfChord: 0.2, archMinCm: 2.5, archMaxCm: 11, maxDots: 1200, headGlowCm: 3 },
+  arrow: { badgeRadiusCm: 3.1, haloCm: 1.3, lineCm: 0.34, pointerCm: 1.7, distanceCm: 100, insetFraction: 0.13 },
+  aim: { ringRadiusCm: 1.3, lineCm: 0.14, liftCm: 0.25, alpha: 0.75 }, // small near-white ring under the mouse
+  rawHand: { glowRadiusCm: 2.2, liftCm: 0.35, alpha: 0.9 },
+  hint: { distanceCm: 95, dropDeg: 8, followDeg: 10, easeS: 0.3 }, // the setup hint trails the gaze
   wipe: {
     liftCm: 0.4,
-    sparkleDots: 8,
-    sparkleDotCm: 0.35,
-    sparkleStartRadiusCm: 0.6,
-    sparkleEndRadiusCm: 2.4,
-    checkRingRadiusCm: 2.0,
-    checkRingLineCm: 0.25,
-    checkCm: 2.2,
-    checkLineCm: 0.3,
+    sparkles: 15,
+    sparkleCm: 2.6, // widest sparkle, tip to tip
+    startRadiusCm: 0.8,
+    endRadiusCm: 5.2,
+    ringRadiusCm: 2.6,
+    ringLineCm: 0.26,
+    checkCm: 3,
+    checkLineCm: 0.42,
   },
 } as const;
 
@@ -227,12 +268,14 @@ export const VIEW = {
 
 export const TIMING = {
   pulsePeriodS: 2, // wash ring raw-pink pulse
-  pulseMinAlpha: 0.4,
+  pulseMinAlpha: 0.5,
   pulseMaxAlpha: 1.0,
+  warnPeriodS: 0.7, // salad ring while raw hands are too close
   arrowEaseS: 0.25,
-  sparkleS: 0.4,
-  checkRingS: 1.0,
-  checkFadeS: 0.3, // last part of the check ring's second
-  pathDrawS: 2,
-  pathFadeS: 1,
+  arrowNudgeS: 1.2, // the pointer of the off-view badge nudges outward once per period
+  sparkleS: 0.7,
+  checkS: 1.15,
+  checkFadeS: 0.35, // last part of the check's time
+  washFlashS: 0.9, // the full ring after a finished wash
+  clearDelayS: 0.6, // the last wipe's light first, then the Kitchen clear card
 } as const;

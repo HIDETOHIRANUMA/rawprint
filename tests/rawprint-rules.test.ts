@@ -1,9 +1,9 @@
-// tests/rawprint-rules.test.ts — node:test over every Rawprint rule (script_plan.tests.cases).
+// tests/rawprint-rules.test.ts — node:test over every Rawprint rule.
 // Run from the project folder: node --test 'tests/*.test.ts'   (Node 24 strips the types; no npm)
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { RawprintRules, RAWPRINT_TARGETS } from "../Assets/Scripts/Core/RawprintRules.ts";
-import type { RulesEvent, Vec3, RawprintRulesConfig } from "../Assets/Scripts/Core/RawprintRules.ts";
+import { RawprintRules, RAWPRINT_TARGETS, statusOf } from "../Assets/Scripts/Core/RawprintRules.ts";
+import type { Mark, RulesEvent, Vec3, RawprintRulesConfig } from "../Assets/Scripts/Core/RawprintRules.ts";
 
 // Stand-in layout (world cm; eyes at the origin facing -Z), from the plan's spatial_layout.
 const UP: Vec3 = { x: 0, y: 1, z: 0 };
@@ -30,6 +30,11 @@ function add(a: Vec3, dx: number, dy: number, dz: number): Vec3 {
 
 function types(ev: RulesEvent[]): string[] {
   return ev.map((e) => e.type);
+}
+
+/** Without the prints lighting up along the trail (they have a test of their own). */
+function besidesTrail(ev: RulesEvent[]): RulesEvent[] {
+  return ev.filter((e) => e.type !== "printLit");
 }
 
 function find<T extends RulesEvent["type"]>(ev: RulesEvent[], type: T): Extract<RulesEvent, { type: T }> {
@@ -339,7 +344,7 @@ test("wipe: clean rub >= 4 cm wipes; clean hold >= 1 s wipes; release < 1 s with
   // Hold: nothing at 0.5 s, a wipe at 1 s (no update events needed).
   const pt = RAWPRINT_TARGETS.printPrefix + pepper;
   r.touch({ targetId: pt, phase: "begin", point: PEPPER, normal: FRONT }, 60);
-  assert.deepEqual(r.update(60.5, null, allInView), []);
+  assert.deepEqual(besidesTrail(r.update(60.5, null, allInView)), []);
   ev = r.update(61, null, allInView);
   assert.equal(find(ev, "printWiped").print.id, pepper);
   assert.deepEqual(r.touch({ targetId: pt, phase: "end", point: PEPPER, normal: FRONT }, 61.2), []);
@@ -353,6 +358,7 @@ test("wipe: clean rub >= 4 cm wipes; clean hold >= 1 s wipes; release < 1 s with
   assert.deepEqual(types(ev), ["handsRaw"]);
   assert.equal(find(ev, "handsRaw").cause, "print");
   assert.equal(find(ev, "handsRaw").washAgain, true);
+  assert.deepEqual(find(ev, "handsRaw").at, PHONE, "the warning sounds where the touch was");
   let s = r.getState();
   assert.equal(s.hand, "raw");
   assert.equal(s.unwipedCount, 1);
@@ -425,6 +431,14 @@ test("count tag: hidden until the first wash, then N to wipe, Wash again on re-d
   assert.equal(r.getState().countTag.visible, false);
 });
 
+test("the faucet's lever sets the wash spot as well", () => {
+  const r = new RawprintRules();
+  tap(r, RAWPRINT_TARGETS.rawZone, BOARD, 0, BOARD);
+  const ev = tap(r, RAWPRINT_TARGETS.washSpotLever, FAUCET_PT, 1, SINK);
+  assert.equal(find(ev, "zoneSet").slot, "washSpot");
+  assert.deepEqual(r.getState().zones.washSpot, SINK);
+});
+
 // --- 14 ------------------------------------------------------------------------------------
 test("Kitchen clear on the last wipe with spots wiped, salad saves, wash seconds; spots wiped resets", () => {
   const r = cooking();
@@ -480,6 +494,30 @@ test("a wash with no prints left shows Kitchen clear right away", () => {
   assert.equal(raw.getState().hand, "clean");
 });
 
+test("the card can come a beat after the last wipe, and a new raw print calls it off", () => {
+  const r = cooking({ clearDelaySeconds: 0.6 });
+  tap(r, "CuttingBoard", BOARD, 5);
+  tap(r, "SaltShaker", SALT, 6);
+  holdWash(r, 10, 20);
+  assert.deepEqual(types(rub(r, printIdAt(r, "SaltShaker"), SALT, 40)), ["printWiped"]);
+  assert.equal(r.getState().countTag.visible, false, "the sink sign goes at once");
+  assert.deepEqual(types(r.update(40.7, null, allInView)), [], "wiped at 40.2");
+  assert.equal(r.getState().card.visible, false);
+  assert.deepEqual(find(r.update(40.8, null, allInView), "kitchenClear").stats, { spotsWiped: 1, saladSaves: 0, washSeconds: 20 });
+  assert.equal(r.getState().card.visible, true);
+
+  const again = cooking({ clearDelaySeconds: 0.6 });
+  tap(again, "CuttingBoard", BOARD, 5);
+  tap(again, "SaltShaker", SALT, 6);
+  holdWash(again, 10, 20);
+  rub(again, printIdAt(again, "SaltShaker"), SALT, 40);
+  tap(again, "CuttingBoard", BOARD, 40.35);
+  tap(again, "PepperMill", PEPPER, 40.5);
+  again.update(41, null, allInView);
+  assert.equal(again.getState().card.visible, false);
+  assert.equal(again.getState().spotsWiped, 1, "the wiped spot still counts for the next card");
+});
+
 // --- 16 ------------------------------------------------------------------------------------
 test("the card hides after 6 s or dismissCard", () => {
   const r = cooking();
@@ -514,25 +552,25 @@ test("edge arrow after a wash: off-view prints by predicate, nearest to the head
   assert.deepEqual(r.update(14, head, inView), [], "no arrow while raw");
   assert.equal(r.getState().arrow.visible, false);
   holdWash(r, 20, 20);
-  let ev = r.update(41, head, inView);
+  let ev = besidesTrail(r.update(41, head, inView));
   assert.deepEqual(types(ev), ["offViewPing"]);
   assert.equal(find(ev, "offViewPing").print.targetId, "Towel", "nearest off-view print to the head");
   let s = r.getState();
   assert.equal(s.arrow.visible, true);
   assert.equal(s.arrow.count, 2);
   assert.equal(s.arrow.target?.targetId, "Towel");
-  assert.deepEqual(r.update(42, head, inView), [], "one ping per wash");
+  assert.deepEqual(besidesTrail(r.update(42, head, inView)), [], "one ping per wash");
   r.update(43, v(150, 0, 0), inView);
   assert.equal(r.getState().arrow.target?.targetId, "FridgeHandle", "the target follows the head");
   r.update(44, head, allInView);
   assert.equal(r.getState().arrow.visible, false, "hidden when no print is out of view");
-  assert.deepEqual(r.update(45, head, inView), [], "showing again in the same wash does not ping");
+  assert.deepEqual(besidesTrail(r.update(45, head, inView)), [], "showing again in the same wash does not ping");
   assert.equal(r.getState().arrow.visible, true);
   tap(r, "CuttingBoard", BOARD, 46);
   r.update(47, head, inView);
   assert.equal(r.getState().arrow.visible, false, "hidden when the hands turn raw");
   holdWash(r, 50, 20);
-  ev = r.update(71, head, inView);
+  ev = besidesTrail(r.update(71, head, inView));
   assert.deepEqual(types(ev), ["offViewPing"], "the next wash pings again");
   s = r.getState();
   assert.equal(s.arrow.count, 2);
@@ -593,4 +631,159 @@ test("device World touches: setup slots in hint order, then raw-zone / bowl clas
   ev = tap(r, W, add(p3, 5, -3, 4), 6);
   assert.equal(find(ev, "printAdded").print.targetId, RAWPRINT_TARGETS.bowl, "inside the bowl's rim disc");
   assert.equal(r.getState().saladRing, "raw");
+});
+
+// --- 20 ------------------------------------------------------------------------------------
+/** One fingertip on a level surface. */
+function tip(at: Vec3, kind: Mark["kind"] = "tip"): Mark {
+  return { point: { ...at }, normal: { ...UP }, along: v(0, 0, -1), kind, widthCm: 1.7, lengthCm: 2.4, axis: null, radiusCm: 0 };
+}
+
+test("a touch keeps the marks its hand left; without any it is one fingertip; the caller's objects stay its own", () => {
+  const r = cooking();
+  tap(r, "CuttingBoard", BOARD, 10);
+  const marks = [tip(TOWEL), tip(add(TOWEL, 2, 0, 0)), tip(add(TOWEL, -5, 0, 5), "thumb")];
+  r.touch({ targetId: "Towel", phase: "begin", point: TOWEL, normal: UP, marks }, 11);
+  r.touch({ targetId: "Towel", phase: "end", point: TOWEL, normal: UP }, 11.1);
+  tap(r, "Phone", PHONE, 12);
+  const [towel, phone] = r.getState().prints;
+  assert.deepEqual(towel.marks.map((m) => m.kind), ["tip", "tip", "thumb"]);
+  assert.deepEqual(towel.marks[1].point, add(TOWEL, 2, 0, 0));
+  assert.equal(phone.marks.length, 1);
+  assert.equal(phone.marks[0].kind, "tip");
+  assert.deepEqual(phone.marks[0].point, PHONE);
+  assert.ok(Math.abs(phone.marks[0].along.z + 1) < 1e-9, "a fingertip on a table top points away from the user");
+  marks[0].point.x = 999;
+  towel.marks[1].point.x = 999;
+  assert.deepEqual(r.getState().prints[0].marks.map((m) => m.point.x), [TOWEL.x, TOWEL.x + 2, TOWEL.x - 5]);
+  // Useless marks (no size, no numbers) are left out.
+  const bad = [{ ...tip(SALT), widthCm: 0 }, { ...tip(SALT), point: v(NaN, 0, 0) }];
+  r.touch({ targetId: "SaltShaker", phase: "begin", point: SALT, normal: UP, marks: bad }, 13);
+  assert.equal(r.getState().prints[2].marks.length, 1);
+});
+
+// --- 21 ------------------------------------------------------------------------------------
+test("fingers that land while the touch is held join its print, each once, six at most; a touch near any of them is on that print", () => {
+  const r = cooking();
+  tap(r, "CuttingBoard", BOARD, 10);
+  const W = RAWPRINT_TARGETS.world;
+  const at = v(30, -70, -40);
+  r.touch({ targetId: W, phase: "begin", point: at, normal: UP, marks: [tip(at)] }, 11);
+  r.touch({ targetId: W, phase: "update", point: at, normal: UP, marks: [tip(add(at, 0.4, 0, 0)), tip(add(at, 2.2, 0, 0))] }, 11.05);
+  assert.equal(r.getState().prints[0].marks.length, 2, "the same finger is not counted twice");
+  r.touch({ targetId: W, phase: "update", point: at, normal: UP, marks: [1, 2, 3, 4, 5, 6, 7].map((k) => tip(add(at, 2.2 + 2 * k, 0, 0))) }, 11.1);
+  r.touch({ targetId: W, phase: "end", point: at, normal: UP }, 11.2);
+  assert.equal(r.getState().prints[0].marks.length, 6);
+  assert.equal(r.getState().printCount, 1);
+  tap(r, W, add(at, 8.2, 0, 1), 12); // 8 cm from the first finger, 1 cm from another
+  assert.equal(r.getState().printCount, 1, "still a touch on the same print");
+  tap(r, W, add(at, 0, 0, 6), 13);
+  assert.equal(r.getState().printCount, 2);
+});
+
+// --- 22 ------------------------------------------------------------------------------------
+test("after a wash the prints light up one by one, as the trail reaches them; raw hands put them out", () => {
+  const r = cooking();
+  tap(r, "CuttingBoard", BOARD, 10);
+  tap(r, "SaltShaker", SALT, 11);
+  tap(r, "PepperMill", PEPPER, 12);
+  tap(r, "Phone", PHONE, 13);
+  assert.deepEqual(r.getState().prints.map((p) => p.litAt), [-1, -1, -1], "dark while the hands are raw");
+  holdWash(r, 20, 20); // completes at t = 40
+  const lit = r.getState().prints.map((p) => p.litAt);
+  assert.ok(lit[0] > 40 && lit[0] < lit[1] && lit[1] < lit[2], `in order: ${lit}`);
+  assert.equal(lit[2], 42, "the last one when the trail is complete");
+  tap(r, "CuttingBoard", BOARD, 45);
+  assert.deepEqual(r.getState().prints.map((p) => p.litAt), [-1, -1, -1]);
+});
+
+// --- 22b -----------------------------------------------------------------------------------
+test("a long trail runs at 80 cm a second, and never longer than 6 s", () => {
+  const far = (x: number): Vec3 => ({ x, y: BOARD.y, z: BOARD.z });
+  const r = cooking();
+  tap(r, "CuttingBoard", BOARD, 10);
+  tap(r, "FridgeHandle", far(120), 11);
+  tap(r, "PepperMill", far(-120), 12); // 120 + 240 cm = 4.5 s
+  holdWash(r, 20, 20); // completes at t = 40
+  assert.deepEqual(r.getState().prints.map((p) => p.litAt), [41.5, 44.5], "each print when the trail gets there");
+  r.update(44, null, allInView);
+  assert.equal(r.getState().path.alpha, 1, "still running after 4 s");
+  assert.ok(Math.abs(r.getState().path.drawFraction - 4 / 4.5) < 1e-9);
+  r.update(45.6, null, allInView);
+  assert.equal(r.getState().path.visible, false, "gone a second after the last print");
+  tap(r, "CuttingBoard", BOARD, 50);
+  tap(r, "Phone", far(500), 51);
+  holdWash(r, 60, 20); // completes at t = 80
+  assert.equal(r.getState().prints[2].litAt, 86, "a very long one is done after 6 s");
+});
+
+// --- 22c -----------------------------------------------------------------------------------
+test("each print says once that the trail has reached it, with its place in the trail as its note", () => {
+  const r = cooking();
+  tap(r, "CuttingBoard", BOARD, 10);
+  tap(r, "SaltShaker", SALT, 11);
+  tap(r, "PepperMill", PEPPER, 12);
+  assert.deepEqual(r.getState().prints.map((p) => p.note), [-1, -1], "no notes while the hands are raw");
+  holdWash(r, 20, 20); // completes at t = 40; the trail takes 2 s
+  const [salt, pepper] = r.getState().prints;
+  assert.deepEqual([salt.note, pepper.note], [0, 1]);
+  assert.deepEqual(r.update(salt.litAt - 0.01, null, allInView), []);
+  const first = find(r.update(salt.litAt, null, allInView), "printLit");
+  assert.deepEqual([first.print.id, first.print.note], [salt.id, 0]);
+  assert.deepEqual(r.update(salt.litAt + 0.1, null, allInView), [], "said once");
+  assert.equal(find(r.update(pepper.litAt, null, allInView), "printLit").print.note, 1);
+  const id = `Print:${pepper.id}`;
+  r.touch({ targetId: id, phase: "begin", point: PEPPER, normal: UP, anchor: null }, 50);
+  assert.equal(find(r.update(51, null, allInView), "printWiped").print.note, 1, "a wiped print still knows its note");
+  tap(r, "CuttingBoard", BOARD, 60);
+  assert.deepEqual(r.getState().prints.map((p) => p.note), [-1], "raw hands: silent again");
+});
+
+// --- 23 ------------------------------------------------------------------------------------
+test("the wipe under way: how far, by rub or by hold, on which print", () => {
+  const r = cooking();
+  tap(r, "CuttingBoard", BOARD, 10);
+  tap(r, "SaltShaker", SALT, 11);
+  const id = r.getState().prints[0].id;
+  assert.deepEqual(r.getState().wipe, { printId: -1, progress: 0 });
+  holdWash(r, 20, 20);
+  r.touch({ targetId: `Print:${id}`, phase: "begin", point: SALT, normal: FRONT }, 50);
+  assert.deepEqual(r.getState().wipe, { printId: id, progress: 0 });
+  r.touch({ targetId: `Print:${id}`, phase: "update", point: add(SALT, 1, 0, 0), normal: FRONT }, 50.1);
+  assert.equal(r.getState().wipe.progress, 0.25, "1 of 4 cm");
+  r.update(50.6, null, allInView);
+  assert.ok(Math.abs(r.getState().wipe.progress - 0.6) < 1e-9, "0.6 of 1 s");
+  r.touch({ targetId: `Print:${id}`, phase: "update", point: add(SALT, 4, 0, 0), normal: FRONT }, 50.7);
+  assert.deepEqual(r.getState().wipe, { printId: -1, progress: 0 }, "wiped");
+  assert.equal(r.getState().prints.length, 0);
+});
+
+// --- 24 ------------------------------------------------------------------------------------
+test("the line at the sink: nothing, seconds to wash, the countdown, spots to wipe, wash again", () => {
+  const r = new RawprintRules();
+  const line = (): string => {
+    const s = statusOf(r.getState());
+    return `${s.kind} ${s.value}`;
+  };
+  assert.equal(line(), "hidden 0");
+  setupAll(r, 0);
+  assert.equal(line(), "hidden 0", "clean hands, nothing to say");
+  tap(r, "CuttingBoard", BOARD, 10);
+  assert.equal(line(), "wash 20");
+  tap(r, "SaltShaker", SALT, 11);
+  tap(r, "PepperMill", PEPPER, 12);
+  assert.equal(line(), "wash 20", "no count of spots while the hands are raw");
+  r.touch({ targetId: RAWPRINT_TARGETS.washRing, phase: "begin", point: SINK, normal: UP }, 20);
+  r.update(26.5, null, allInView);
+  assert.equal(line(), "washing 14");
+  r.touch({ targetId: RAWPRINT_TARGETS.washRing, phase: "end", point: SINK, normal: UP }, 27);
+  assert.equal(line(), "washing 13", "paused, not forgotten");
+  holdWash(r, 30, 13);
+  assert.equal(line(), "toWipe 2");
+  tap(r, "CuttingBoard", BOARD, 50);
+  assert.equal(line(), "washAgain 20");
+  holdWash(r, 60, 20);
+  for (const p of r.getState().prints) r.touch({ targetId: `Print:${p.id}`, phase: "begin", point: p.point, normal: UP }, 90 + p.id * 2), r.update(91.5 + p.id * 2, null, allInView);
+  assert.equal(line(), "hidden 0", "the card says the rest");
+  assert.equal(r.getState().card.visible, true);
 });

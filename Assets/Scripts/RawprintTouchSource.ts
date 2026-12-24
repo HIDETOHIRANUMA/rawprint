@@ -6,7 +6,7 @@
  * Inputs: none. Imports only types from Core/RawprintRules; no package imports.
  * Must not: contain runtime code.
  */
-import type { TouchPhase } from "./Core/RawprintRules";
+import type { Mark, TouchPhase } from "./Core/RawprintRules";
 
 /** One touch phase on a target. Ids: stand-in "<Name>", "WashRing", "Print:<id>", "World". */
 export interface RawprintTouchEvent {
@@ -18,6 +18,8 @@ export interface RawprintTouchEvent {
   normal: vec3;
   /** Zone centre for setup touches (preview: the stand-in anchors; device: the contact point). */
   anchor: vec3 | null;
+  /** The skin on the surface, one mark per fingertip or palm (world cm); missing: one fingertip. */
+  marks?: Mark[];
 }
 
 /** Where the hand / mouse aims this frame. targetId is a stand-in id, or null off the stand-in. */
@@ -29,13 +31,13 @@ export interface RawprintAim {
 
 export interface RawprintTouchSource {
   readonly route: "preview" | "device";
-  /** 'ring' = 3 cm ring at the aim point (preview); 'glow' = fingertip glows (device). */
-  readonly markStyle: "ring" | "glow";
   setActive(active: boolean): void;
   setTouchListener(listener: (e: RawprintTouchEvent) => void): void;
   getAim(): RawprintAim;
   /** Points the salad guard measures (preview: [aim point]; device: index tips). */
   getHandPoints(): vec3[];
-  /** Points the raw-hand mark is drawn at (preview: [aim point]; device: fingertips). */
-  getMarkPoints(): vec3[];
+  /** Points the raw glow is drawn at (preview: [aim point]; device: fingertips). */
+  getTipPoints(): vec3[];
+  /** The wash ring is being held: the preview kitchen turns its water on. */
+  setWashing(washing: boolean): void;
 }

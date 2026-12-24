@@ -1,27 +1,25 @@
 /**
  * RawprintKitchenLayout.ts — the one layout table of the preview kitchen's touchables and anchors.
  *
- * Owns: every touchable thing of the preview kitchen (the 9 stand-in targets), each by ONE fixed
- *   SceneObject name "<id>Target" (touch id = the name without "Target", as targetIdFromObjectName
- *   does), with its world position (cm), yaw (deg about +Y), its one collider (box size, or cylinder
- *   axis / radius / length, cm; optional local centre) and, for thin things, the visible surface
- *   parts a print must land on; plus the three setup anchors by fixed name and position.
- *   validateKitchenLayout() lists a layout's problems (empty = ok).
- * Frames: a target's LOCAL frame has its origin at `position` and is turned by `yawDeg`. A Lens
- *   collider is centred on its SceneObject, so the target object sits at position + yaw(collider
- *   centre); with no centre (every entry today) object position = position. Surface parts are in
- *   the local frame. All values are centimetres.
+ * Owns: every touchable thing of the preview kitchen (10 targets), each by ONE fixed SceneObject
+ *   name "<id>Target" (touch id = the name without "Target", as targetIdFromObjectName does), with
+ *   its world position (cm), yaw (deg about +Y), its one collider (box size, or cylinder axis /
+ *   radius / length, cm; optional local centre), for shaped things the visible surface parts a
+ *   print must land on, and for the worktop the hole the sink cuts into it; plus the three setup
+ *   anchors by fixed name and position. validateKitchenLayout() lists a layout's problems (empty =
+ *   ok); inHole() tells whether a local point lies over a hole.
+ * Frames: a target's LOCAL frame has its origin at `position` (the thing's base on the worktop) and
+ *   is turned by `yawDeg`. A Lens collider is centred on its SceneObject, so the target object sits
+ *   at position + yaw(collider centre). Surface parts and holes are in the local frame. All values
+ *   are centimetres; the world origin is the user's eye, facing -Z, +Y up; the worktop is y -70.
  * Inputs: none. Plain data + a validator; the only import is an erased `import type`, so Node runs
  *   this file for tests/rawprint-kitchen-layout.test.ts.
  * Must not: touch the scene. RawprintKitchenPlacement applies the table in the preview route at
  *   start. Names must stay equal to STAND_IN_TARGET_IDS / ANCHOR_NAMES in RawprintSceneContracts.
  *
- * Fix cycle 3: every value reproduces the stand-in scene as authored (read from the live editor
- * scene, the Headless Preview 2 runtime and Assets/Scene.scene). The thin things' parts are fitted
- * to the stand-in GLB vertices (tempAssetGen/rp_meshes_a.py build_fridge_handle, rp_meshes_b.py
- * build_faucet / build_faucet_lever; mesh scale 100, wrapper yaw 180 cancels the GLB node's): each
- * part outline is within 0.21 cm of the mesh profile. The realistic kitchen model replaces these
- * numbers here, and only here.
+ * The numbers are the baked kitchen model's own (Assets/PreviewKitchen, built by code in Blender;
+ * tests/kitchen-layout-cm.json is the file its bake writes). Shaped things are chains of short
+ * cylinders within 0.2 cm of the mesh profile.
  */
 import type { ShapeAxis, SurfacePart, Vec3 } from "./RawprintSurfaceHit";
 
@@ -40,9 +38,14 @@ export interface KitchenTouchable {
   /** World yaw about +Y (degrees). */
   yawDeg: number;
   collider: ColliderSpec;
-  /** Thin things only: the visible parts (local frame); every print on this target lands on them. */
+  /** Shaped things: the visible parts (local frame); every print on this target lands on them. */
   surfaceParts?: SurfacePart[];
+  /** Flat things: openings in the top (local x / z); a touch over one is no touch at all. */
+  holes?: Hole[];
 }
+
+/** A rectangular opening, centred at local (x, z). */
+export interface Hole { x: number; z: number; width: number; depth: number }
 
 export interface KitchenAnchor {
   name: string;
@@ -58,6 +61,7 @@ export interface KitchenLayout {
   anchors: { rawZone: KitchenAnchor; washSpot: KitchenAnchor; bowl: KitchenAnchor };
 }
 
+const X: ShapeAxis = 0;
 const Y: ShapeAxis = 1;
 const Z: ShapeAxis = 2;
 const TARGET_SUFFIX = "Target";
@@ -66,88 +70,114 @@ function v(x: number, y: number, z: number): Vec3 {
   return { x, y, z };
 }
 
-/** A vertical cylinder part from local height y0 to y1 (open ends join a neighbour). */
-function riser(radius: number, y0: number, y1: number, openLow: boolean, openHigh: boolean, x = 0, z = 0): SurfacePart {
-  return { kind: "cylinder", axis: Y, radius, length: y1 - y0, centre: v(x, (y0 + y1) / 2, z), openLow, openHigh };
+/** Upright cylinders on top of each other: [radius, from height, to height]; only the last has a top. */
+function stack(profile: Array<[number, number, number]>): SurfacePart[] {
+  return profile.map(([radius, y0, y1], i): SurfacePart => ({
+    kind: "cylinder", axis: Y, radius, length: y1 - y0, centre: v(0, (y0 + y1) / 2, 0),
+    openLow: true, openHigh: i < profile.length - 1,
+  }));
 }
 
-/**
- * One straight tube piece of an arc in the local y-z plane: arc centre (0, cy, cz), centreline
- * radius R, from angle a0 to a1 (degrees; 0 = straight below the centre's back, the arc rising
- * toward +z). Both ends join neighbours (open).
- */
-function arcChord(tube: number, cy: number, cz: number, R: number, a0: number, a1: number): SurfacePart {
-  const p = (a: number): Vec3 => v(0, cy + R * Math.sin((a * Math.PI) / 180), cz - R * Math.cos((a * Math.PI) / 180));
-  const s = p(a0);
-  const e = p(a1);
-  const d = v(e.x - s.x, e.y - s.y, e.z - s.z);
-  const len = Math.sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
-  return {
-    kind: "cylinder", axis: v(d.x / len, d.y / len, d.z / len), radius: tube, length: len,
-    centre: v((s.x + e.x) / 2, (s.y + e.y) / 2, (s.z + e.z) / 2), openLow: true, openHigh: true,
-  };
+/** A tube through `points`, one straight piece per pair with the given radius; only its last end is closed. */
+function tube(points: Vec3[], radii: number[]): SurfacePart[] {
+  const out: SurfacePart[] = [];
+  for (let i = 0; i + 1 < points.length; i++) {
+    const s = points[i];
+    const e = points[i + 1];
+    const d = v(e.x - s.x, e.y - s.y, e.z - s.z);
+    const len = Math.sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+    out.push({
+      kind: "cylinder", axis: v(d.x / len, d.y / len, d.z / len), radius: radii[i], length: len,
+      centre: v((s.x + e.x) / 2, (s.y + e.y) / 2, (s.z + e.z) / 2), openLow: true, openHigh: i + 2 < points.length,
+    });
+  }
+  return out;
 }
 
 export const KITCHEN_LAYOUT: KitchenLayout = {
   rootName: "PreviewKitchen (stand-in)",
   touchables: [
-    { name: "CuttingBoardTarget", id: "CuttingBoard", position: v(0, -67, -50), yawDeg: 0,
-      collider: { kind: "box", size: v(40, 6, 28) } },
     {
-      // Faucet wrapper (71, -70, -71): column r 1.25 on x 71 / z -80 from the deck to y -45.15, then a
-      // gooseneck (centreline r 9.75 about (y -45, z -70.25)) forward to the spray head at z -60.5,
-      // which lies outside this collider. Local y = world y + 52; the deck (counter top) is y -18.
-      name: "FaucetTarget", id: "Faucet", position: v(71, -52, -80), yawDeg: 0,
-      collider: { kind: "box", size: v(6, 36, 6) },
+      // Board 40 x 2.5 x 28 with three chicken thighs (up to 3 cm high) on it.
+      name: "CuttingBoardTarget", id: "CuttingBoard", position: v(0, -70, -50), yawDeg: 0,
+      collider: { kind: "box", size: v(40, 5.6, 28), centre: v(0, 2.8, 0) },
       surfaceParts: [
-        riser(2.8, -18, -16.5, true, false), // base disc (r 3.0, shoulder to 1.63 cm): one step within 0.2 cm
-        riser(1.25, -16.5, 7, true, true), // column, up to where the gooseneck starts (y -45)
-        arcChord(1.25, 7, 9.75, 9.75, 0, 18), // gooseneck, first 18 deg
-        arcChord(1.25, 7, 9.75, 9.75, 18, 34), // up to where the tube leaves the collider (z -77)
+        { kind: "box", size: v(40, 2.5, 28), centre: v(0, 1.25, 0) },
+        { kind: "cylinder", axis: Y, radius: 5.4, length: 2.6, centre: v(-10, 3.8, -4), openLow: true },
+        { kind: "cylinder", axis: Y, radius: 5.5, length: 2.8, centre: v(4, 3.9, 4.4), openLow: true },
+        { kind: "cylinder", axis: Y, radius: 4.8, length: 2.4, centre: v(12.8, 3.7, -6.2), openLow: true },
       ],
     },
     {
-      // Lever wrapper (84, -70, -80): rosette r 2.0 (0..0.5 cm), hub r 1.75 (to the dome, 3.46 cm),
-      // arm tapering r 0.68 -> 0.29 from 3.2 to 12 cm, axis x 84 / z -80. Local y = height - 6.
-      name: "FaucetLeverTarget", id: "FaucetLever", position: v(84, -64, -80), yawDeg: 0,
-      collider: { kind: "box", size: v(4, 12, 4) },
+      // Column, gooseneck toward the user and spray head, 1.25 cm tube on a 2.05 cm foot.
+      name: "FaucetTarget", id: "Faucet", position: v(73, -70, -77.5), yawDeg: 0,
+      collider: { kind: "box", size: v(5.5, 38.2, 23.6), centre: v(0, 19.1, 8.95) },
       surfaceParts: [
-        riser(2.0, -6, -5.5, true, false), // rosette on the deck
-        riser(1.75, -5.5, -2.7, true, false), // hub, its top cap standing in for the dome
-        riser(0.65, -2.7, 0, true, true), // arm 3.3..6.0 cm (r 0.68 -> 0.62)
-        riser(0.58, 0, 3, true, true), // arm 6..9 cm (r 0.62 -> 0.54)
-        riser(0.51, 3, 5, true, true), // arm 9..11 cm (r 0.54 -> 0.47)
-        riser(0.38, 5, 5.9, true, false), // rounded tip 11..11.9 cm
+        { kind: "cylinder", axis: Y, radius: 2.7, length: 0.7, centre: v(0, 0.35, 0), openLow: true },
+        { kind: "cylinder", axis: Y, radius: 2.05, length: 10.1, centre: v(0, 5.75, 0), openLow: true },
+        ...tube(
+          [v(0, 10.8, 0), v(0, 27, 0.13), v(0, 30.5, 0.93), v(0, 33.15, 2.42), v(0, 35.25, 4.68), v(0, 36.55, 7.41), v(0, 36.8, 9.94),
+            v(0, 36.1, 12.64), v(0, 34.5, 15.18), v(0, 32.2, 17.12), v(0, 29.3, 18.33), v(0, 24.55, 19.09), v(0, 23, 19.2)],
+          [1.25, 1.25, 1.25, 1.25, 1.25, 1.25, 1.25, 1.25, 1.25, 1.25, 1.25, 1.25]
+        ),
+        { kind: "cylinder", axis: Y, radius: 1.5, length: 3.2, centre: v(0, 21.4, 19.2), openHigh: true }, // spray head
       ],
     },
-    { name: "SaladBowlTarget", id: "SaladBowl", position: v(-50, -65, -50), yawDeg: 0,
-      collider: { kind: "cylinder", axis: Y, radius: 14, length: 10 } },
-    { name: "SaltShakerTarget", id: "SaltShaker", position: v(18, -65, -77), yawDeg: 0,
-      collider: { kind: "cylinder", axis: Y, radius: 2.5, length: 10 } },
-    { name: "PepperMillTarget", id: "PepperMill", position: v(32, -60, -78), yawDeg: 0,
-      collider: { kind: "cylinder", axis: Y, radius: 3, length: 20 } },
-    { name: "PhoneTarget", id: "Phone", position: v(31.75, -69.6, -34.5), yawDeg: 0,
-      collider: { kind: "box", size: v(7, 0.8, 15) } },
-    { name: "TowelTarget", id: "Towel", position: v(114, -69, -52.5), yawDeg: 90,
-      collider: { kind: "box", size: v(25, 2, 15) } },
     {
-      // Handle wrapper (144, -50, -22): bar r 1.25 on x 144 / z -20.25 from y -50 to -20, on two posts
-      // r 0.8 (y -47.5 and -22.5) from the door face z -25 into the bar. Local = world - position.
-      name: "FridgeHandleTarget", id: "FridgeHandle", position: v(144, -35, -22), yawDeg: 0,
-      collider: { kind: "box", size: v(3, 30, 6) },
+      // The hub sits on the foot's right side at height 7; the lever rises from it to the right.
+      name: "FaucetLeverTarget", id: "FaucetLever", position: v(73, -70, -77.5), yawDeg: 0,
+      collider: { kind: "box", size: v(9.4, 7.4, 4.2), centre: v(6.4, 8.95, 0.3) },
       surfaceParts: [
-        { kind: "cylinder", axis: Y, radius: 1.25, length: 30, centre: v(0, 0, 1.75) }, // bar
-        { kind: "cylinder", axis: Z, radius: 0.8, length: 4.2, centre: v(0, -12.5, -0.9), openLow: true, openHigh: true },
-        { kind: "cylinder", axis: Z, radius: 0.8, length: 4.2, centre: v(0, 12.5, -0.9), openLow: true, openHigh: true },
+        { kind: "cylinder", axis: X, radius: 1.65, length: 3.3, centre: v(3.45, 7, 0), openLow: true },
+        ...tube([v(5.1, 7.25, 0.15), v(7.3, 8.64, 0.81), v(10.5, 11.8, 1.6)], [0.68, 0.58]),
       ],
+    },
+    { name: "SaladBowlTarget", id: "SaladBowl", position: v(-52, -70, -53), yawDeg: 0,
+      collider: { kind: "cylinder", axis: Y, radius: 14, length: 8.8, centre: v(0, 4.4, 0) } },
+    { name: "SaltShakerTarget", id: "SaltShaker", position: v(31.2, -70, -60), yawDeg: 0,
+      collider: { kind: "cylinder", axis: Y, radius: 2.6, length: 10, centre: v(0, 5, 0) },
+      surfaceParts: stack([[2.45, 0, 5.4], [2.2, 5.4, 8.6], [1.6, 8.6, 9.6]]) },
+    { name: "PepperMillTarget", id: "PepperMill", position: v(38.5, -70, -77.5), yawDeg: 0,
+      collider: { kind: "cylinder", axis: Y, radius: 3, length: 20.2, centre: v(0, 10.1, 0) },
+      surfaceParts: stack([[2.9, 0, 2.4], [2.45, 2.4, 4.4], [2, 4.4, 6.6], [1.82, 6.6, 9.8], [2.15, 9.8, 11.4], [2.42, 11.4, 13.1],
+        [2.22, 13.1, 13.8], [2.4, 13.8, 14.9], [2.05, 14.9, 16.2], [2.25, 16.2, 18], [1.6, 18, 18.9], [0.65, 18.9, 20.1]]) },
+    { name: "PhoneTarget", id: "Phone", position: v(33.5, -70, -32.5), yawDeg: -7,
+      collider: { kind: "box", size: v(7.15, 0.85, 15), centre: v(0, 0.425, 0) } },
+    // Folded cloth: its waves rise to 2.75, so a print on top of the box is never under one.
+    { name: "TowelTarget", id: "Towel", position: v(112.5, -70, -50), yawDeg: 4,
+      collider: { kind: "box", size: v(15.5, 2.75, 25), centre: v(0, 1.375, 0) } },
+    {
+      // Upright bar r 1.05 (50 cm) on two posts to the door front 4 cm behind it.
+      name: "FridgeHandleTarget", id: "FridgeHandle", position: v(133, -57, -16), yawDeg: 0,
+      collider: { kind: "box", size: v(3.2, 50, 6.4), centre: v(0, 0, -1.8) },
+      surfaceParts: [
+        { kind: "cylinder", axis: Y, radius: 1.05, length: 50 },
+        { kind: "cylinder", axis: Z, radius: 0.75, length: 4.2, centre: v(0, -21, -2.1), openLow: true, openHigh: true },
+        { kind: "cylinder", axis: Z, radius: 0.75, length: 4.2, centre: v(0, 21, -2.1), openLow: true, openHigh: true },
+      ],
+    },
+    {
+      // The worktop itself, 250 x 68, with the 52 x 40 sink cut into it.
+      name: "WorktopTarget", id: "Worktop", position: v(0, -70, -53), yawDeg: 0,
+      collider: { kind: "box", size: v(250, 3, 68), centre: v(0, -1.5, 0) },
+      holes: [{ x: 73, z: 4, width: 52, depth: 40 }],
     },
   ],
   anchors: {
-    rawZone: { name: "RawZoneAnchor", position: v(0, -68, -50), yawDeg: 0 }, // board top centre
-    washSpot: { name: "WashSpotAnchor", position: v(71, -69, -52.5), yawDeg: 0 }, // sink rim centre
-    bowl: { name: "SaladAnchor", position: v(-50, -60, -50), yawDeg: 0 }, // bowl rim centre
+    rawZone: { name: "RawZoneAnchor", position: v(0, -67.5, -50), yawDeg: 0 }, // board top centre
+    washSpot: { name: "WashSpotAnchor", position: v(73, -70, -49), yawDeg: 0 }, // sink rim centre
+    bowl: { name: "SaladAnchor", position: v(-52, -61.2, -53), yawDeg: 0 }, // bowl rim centre
   },
 };
+
+/** True when a target-local point lies over one of the target's openings. */
+export function inHole(holes: Hole[] | undefined, local: Vec3): boolean {
+  if (!holes) return false;
+  for (const h of holes) {
+    if (Math.abs(local.x - h.x) < h.width / 2 && Math.abs(local.z - h.z) < h.depth / 2) return true;
+  }
+  return false;
+}
 
 /** "SaltShakerTarget" -> "SaltShaker" (the same rule as RawprintSceneContracts.targetIdFromObjectName). */
 export function idFromTargetName(name: string): string {
@@ -180,6 +210,11 @@ export function validateKitchenLayout(layout: KitchenLayout): string[] {
       const b = partBounds(p);
       if (!b) problems.push(label + ": surfaceParts[" + k + "] needs positive finite sizes and a valid axis");
       else if (!inside(b, box)) problems.push(label + ": surfaceParts[" + k + "] reaches outside the collider");
+    });
+    (t.holes || []).forEach((h, k) => {
+      if (!h || ![h.x, h.z, h.width, h.depth].every((n) => isFinite(n)) || !(h.width > 0 && h.depth > 0)) {
+        problems.push(label + ": holes[" + k + "] needs a finite centre and positive sizes");
+      }
     });
   });
   const keys: Array<"rawZone" | "washSpot" | "bowl"> = ["rawZone", "washSpot", "bowl"];

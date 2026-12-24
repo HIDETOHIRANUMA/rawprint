@@ -47,8 +47,8 @@ export class C5aRevealScenario extends Scenario {
     expect(bright, "prints brighten when the wash completes").toBe(true)
     expect(visible, "the dotted path shows when the wash completes").toBe(true)
     expect(alpha, "path alpha when the wash completes").toBeGreaterThan(0)
-    const tag = `${main.unwipedCount} to wipe`
-    await waitUntil(() => main.countTagText === tag, 1000, () => `count tag "${main.countTagText}", expected "${tag}"`)
+    const sign = `${main.unwipedCount} spots to wipe`
+    await waitUntil(() => main.countTagText === sign, 1000, () => `sink sign "${main.countTagText}", expected "${sign}"`)
 
     await sleepUntil(doneAt + 2.5)
     const midAlpha = main.pathAlpha

@@ -5,8 +5,9 @@
  *   the stand-in root switched off in onStart); the one RawprintRules instance (washByHandsOver
  *   on for the device route); feeding it touches (touch source + overlay), hand points, the head
  *   pose and the camera visibility predicate every frame; mapping rules events to overlay, UI and
- *   audio; the snapshot pushed to the overlay every frame and to the count tag / edge label /
- *   RAW and SAFE labels on change; read-only getters for LEAF; the debugColliders walker.
+ *   audio; the snapshot pushed every frame to the overlay, the sink sign, the setup hint (which
+ *   trails the gaze until cooking starts), the off-view count and the zone labels; read-only
+ *   getters for LEAF; the debugColliders walker.
  * Inputs: six rule tunables (sliders), debugColliders, previewSource, deviceSource,
  *   previewKitchenRoot, overlay, audio, camera and the six UI modules — all wired by the bootstrap.
  * Must not: create scene roots, reference kitchen objects (only the stand-in root, to switch it
@@ -14,7 +15,7 @@
  *   modules), or call a sibling in onAwake (cross-component work is in OnStartEvent / the
  *   first UpdateEvent, behind `started`).
  */
-import { RawprintRules } from "./Core/RawprintRules";
+import { RawprintRules, statusOf } from "./Core/RawprintRules";
 import type { HandState, RulesEvent, RulesSnapshot, SaladRingState, Vec3 } from "./Core/RawprintRules";
 import type { RawprintTouchEvent, RawprintTouchSource } from "./RawprintTouchSource";
 import { RawprintPreviewTouchSource } from "./RawprintPreviewTouchSource";
@@ -28,10 +29,14 @@ import { RawprintSafeLabelUI } from "./RawprintSafeLabelUI";
 import { RawprintCountTagUI } from "./RawprintCountTagUI";
 import { RawprintEdgeLabelUI } from "./RawprintEdgeLabelUI";
 import { RawprintKitchenClearUI } from "./RawprintKitchenClearUI";
-import { VIEW } from "./RawprintSceneContracts";
+import { GazeFollower } from "./RawprintSigns";
+import { now as clockNow } from "./RawprintClock";
+import { TIMING, VIEW } from "./RawprintSceneContracts";
 
-/** A print counts as in view while any part of its 2.5 cm mark is inside the camera frustum. */
-const IN_VIEW_RADIUS_CM = VIEW.print.markCm / 2;
+/** A print counts as in view while any part of a fingertip at its point is inside the camera frustum. */
+const IN_VIEW_RADIUS_CM = 1.25;
+/** The stand-in bowl's height; on a device a bowl is about as tall. */
+const BOWL_HEIGHT_CM = 8.8;
 
 function toVec3(p: Vec3): vec3 {
   return new vec3(p.x, p.y, p.z);
@@ -75,7 +80,7 @@ export class RawprintMain extends BaseScriptComponent {
   debugColliders: boolean = false;
 
   // ---- References (wired by the bootstrap) -------------------------------------------------
-  // On 'PreviewKitchen (stand-in)': IK Interactables on the 9 stand-in targets + the aim point.
+  // On 'PreviewKitchen (stand-in)': IK Interactables on the stand-in targets + the aim point.
   @input
   previewSource!: RawprintPreviewTouchSource;
 
@@ -121,15 +126,14 @@ export class RawprintMain extends BaseScriptComponent {
   private ready = false; // every reference was wired
   private started = false; // OnStartEvent ran: siblings may be called
   private primed = false; // the first UpdateEvent ran: every sibling's onStart has run too
-  // The count tag and edge label start hidden (ui step), so nothing is pushed until they change.
-  private lastCountKey = "hidden";
-  private lastEdgeKey = "hidden";
   private lastSafeKey = "";
   private lastRawDim: boolean | null = null;
   private debugWalkPending = false;
   private unsubscribeCard: (() => void) | null = null;
   private fallbackSnapshot: RulesSnapshot | null = null;
   private readonly viewProbe: vec3 = new vec3(0, 0, 0);
+  private hintFollower: GazeFollower | null = null;
+  private lastTick = -1;
 
   /** The rules' visibility predicate: the camera frustum (allocation-free). */
   private readonly isInView = (p: Vec3): boolean => {
@@ -155,7 +159,10 @@ export class RawprintMain extends BaseScriptComponent {
       rubTravelCm: this.rubTravelCm,
       wipeHoldSeconds: this.wipeHoldSeconds,
       clearCardSeconds: this.clearCardSeconds,
+      clearDelaySeconds: TIMING.clearDelayS,
       washByHandsOver: this.routeName === "device",
+      washRingRadiusCm: VIEW.washRing.radiusCm,
+      bowlHeightCm: BOWL_HEIGHT_CM,
     });
     this.createEvent("OnStartEvent").bind(() => this.handleStart());
     this.createEvent("UpdateEvent").bind(() => this.tick());
@@ -178,6 +185,7 @@ export class RawprintMain extends BaseScriptComponent {
     this.source.setTouchListener((e) => this.onTouch(e));
     this.overlay.setTouchListener((e) => this.onTouch(e));
     this.unsubscribeCard = this.kitchenClearCard.onCloseKitchenClear.add(() => this.onCardPinched());
+    this.hintFollower = new GazeFollower(this.setupHint.getSceneObject(), this.camera.getTransform());
     this.started = true;
     print("[RawprintMain] route: " + this.routeName + (this.routeName === "device" ? " (stand-in kitchen off)" : ""));
   }
@@ -188,14 +196,18 @@ export class RawprintMain extends BaseScriptComponent {
       this.primed = true; // every sibling's onStart has run: their runtime colliders exist now
       if (this.debugColliders) this.walkAllRoots(true);
     }
-    const now = getTime();
+    const now = clockNow();
+    const dt = this.lastTick < 0 ? 0 : now - this.lastTick;
+    this.lastTick = now;
     const rules = this.rules;
     const source = this.source;
     this.handleEvents(rules.setHandPoints(source.getHandPoints(), now));
     const head = this.camera.getSceneObject().getTransform().getWorldPosition();
     this.handleEvents(rules.update(now, head, this.isInView));
     const s = rules.getState();
-    this.overlay.render(s, source.getAim(), source.getMarkPoints(), source.markStyle, now);
+    source.setWashing(s.wash.holding);
+    this.overlay.render(s, source.getAim(), source.getTipPoints(), now);
+    if (this.hintFollower && this.setupHint.isShown()) this.hintFollower.update(dt);
     this.pushUi(s);
     if (this.debugWalkPending) {
       this.debugWalkPending = false; // a print was added: its collider exists after render()
@@ -213,15 +225,15 @@ export class RawprintMain extends BaseScriptComponent {
   private onTouch(e: RawprintTouchEvent): void {
     if (!this.started || !this.rules) return;
     const ev = this.rules.touch(
-      { targetId: e.targetId, phase: e.phase, point: e.point, normal: e.normal, anchor: e.anchor },
-      getTime()
+      { targetId: e.targetId, phase: e.phase, point: e.point, normal: e.normal, anchor: e.anchor, marks: e.marks },
+      clockNow()
     );
     this.handleEvents(ev);
   }
 
   private onCardPinched(): void {
     if (!this.started || !this.rules) return;
-    this.handleEvents(this.rules.dismissCard(getTime()));
+    this.handleEvents(this.rules.dismissCard(clockNow()));
   }
 
   // ===== Rules events -> overlay, UI, audio ==================================================
@@ -244,19 +256,23 @@ export class RawprintMain extends BaseScriptComponent {
         case "saladWarning":
           this.audio.play("SaladChime", toVec3(e.at));
           break;
+        case "handsRaw": // clean hands on a print that was never wiped: the same warning as at the salad
+          if (e.cause === "print") this.audio.play("SaladChime", toVec3(e.at));
+          break;
         case "washCompleted":
           this.audio.play("WashCompleteTone", toVec3(e.at));
           break;
+        case "printLit":
+          this.audio.playNote(e.print.note, toVec3(e.print.point)); // from where it is, so the ones behind you are heard
+          break;
         case "printWiped":
-          this.overlay.playWipe(toVec3(e.print.point), toVec3(e.print.normal));
+          this.overlay.playWipe(e.print, clockNow());
           this.audio.play("WipeTick", toVec3(e.print.point));
+          this.audio.playNote(e.print.note, toVec3(e.print.point));
           break;
         case "kitchenClear":
-          this.kitchenClearCard.showKitchenClear({
-            spotsWiped: e.stats.spotsWiped,
-            saladSaves: e.stats.saladSaves,
-            washSeconds: e.stats.washSeconds,
-          });
+          this.overlay.placeClearCard();
+          this.kitchenClearCard.showKitchenClear(e.stats);
           this.audio.play("KitchenClearChord", this.kitchenClearCard.getSceneObject().getTransform().getWorldPosition());
           break;
         case "cardHidden":
@@ -266,33 +282,20 @@ export class RawprintMain extends BaseScriptComponent {
           this.audio.play("OffViewPing", toVec3(e.print.point));
           break;
         default:
-          break; // handsRaw, saladSafe: shown through the snapshot
+          break; // saladSafe: shown through the snapshot
       }
     }
   }
 
-  /** Count tag, edge label and the RAW / SAFE labels, pushed only when they change. */
+  /** The words. The modules ignore a push that changes nothing. */
   private pushUi(s: RulesSnapshot): void {
-    const ct = s.countTag;
-    const countKey = !ct.visible ? "hidden" : ct.mode === "washAgain" ? "again" : "n" + ct.count;
-    if (countKey !== this.lastCountKey) {
-      this.lastCountKey = countKey;
-      if (!ct.visible) this.countTag.hideCountTag();
-      else if (ct.mode === "washAgain") this.countTag.showWashAgain();
-      else this.countTag.showCount(ct.count);
-    }
-
-    const a = s.arrow;
-    const edgeKey = a.visible ? "n" + a.count : "hidden";
-    if (edgeKey !== this.lastEdgeKey) {
-      this.lastEdgeKey = edgeKey;
-      if (a.visible) this.edgeArrowLabel.setOffViewCount(a.count);
-      else this.edgeArrowLabel.hideEdgeLabel();
-    }
+    this.setupHint.setProgress(s.setup);
+    this.countTag.showStatus(statusOf(s));
+    this.edgeArrowLabel.setOffViewCount(s.arrow.visible ? s.arrow.count : 0);
 
     if (s.setup.rawZone && this.lastRawDim !== s.cooking) {
       this.lastRawDim = s.cooking;
-      this.rawZoneLabel.setRawLabelDimmed(s.cooking); // brief: zone visuals dim while cooking
+      this.rawZoneLabel.setRawLabelDimmed(s.cooking); // zone visuals dim while cooking
     }
 
     const ring = s.saladRing;
@@ -319,7 +322,7 @@ export class RawprintMain extends BaseScriptComponent {
   get washProgress(): number { return this.snapshot().wash.progress; }
   get washHeldSeconds(): number { return this.snapshot().wash.seconds; }
   get washTotalSeconds(): number { return this.snapshot().wash.totalSeconds; }
-  /** The count tag's shown text ('5 to wipe', 'Wash again'); '' when hidden (from the UI module). */
+  /** The sink sign's words ('7 spots to wipe', 'Wash again'); '' when hidden (from the UI module). */
   get countTagText(): string { return this.started ? this.countTag.getText() : ""; }
   /** What the card module shows (the rules' flag before start). */
   get cardVisible(): boolean { return this.started ? this.kitchenClearCard.isShown() : this.snapshot().card.visible; }

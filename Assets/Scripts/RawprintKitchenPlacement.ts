@@ -14,7 +14,7 @@
  *   Interactable, or run on a device (there the stand-in root is switched off as authored).
  */
 import { KITCHEN_LAYOUT, idFromTargetName, validateKitchenLayout } from "./Core/RawprintKitchenLayout";
-import type { ColliderSpec, KitchenLayout } from "./Core/RawprintKitchenLayout";
+import type { ColliderSpec, KitchenLayout, KitchenTouchable } from "./Core/RawprintKitchenLayout";
 import type { SurfacePart, SurfaceShape, ShapeAxis, Vec3 } from "./Core/RawprintSurfaceHit";
 import { ANCHOR_NAMES, STAND_IN_TARGET_IDS } from "./RawprintSceneContracts";
 
@@ -25,11 +25,15 @@ const SIZE_TOL = 1e-4;
 export type AnchorSlot = "rawZone" | "washSpot" | "bowl";
 const SLOTS: AnchorSlot[] = ["rawZone", "washSpot", "bowl"];
 
-/** A stand-in target to listen on; `parts` (its own frame) are where its touches land, if any. */
+/**
+ * A stand-in target to listen on. `parts` (its object's own frame) are where its touches land, if
+ * any; `touchable` is its row of the layout table (null for a wired target the table lacks).
+ */
 export interface PlacedTarget {
   so: SceneObject;
   id: string;
   parts: SurfacePart[] | null;
+  touchable: KitchenTouchable | null;
 }
 
 export interface KitchenPlacement {
@@ -39,7 +43,7 @@ export interface KitchenPlacement {
 
 /**
  * Finds, places and sizes the layout's touchables and anchors under `root`, logs one start line
- * ("RawprintKitchenLayout: 9/9 touchables and 3/3 anchors placed and sized from the table.") and
+ * ("RawprintKitchenLayout: 10/10 touchables and 3/3 anchors placed and sized from the table.") and
  * one line per problem. Wired targets that are not in the layout are passed on unplaced.
  */
 export function placeKitchen(
@@ -65,12 +69,12 @@ export function placeKitchen(
     if (!so) continue;
     place(so, t.position, t.yawDeg, t.collider.centre);
     if (sizeCollider(so, t.collider, t.name, problems)) sized++;
-    targets.push({ so: so, id: t.id, parts: t.surfaceParts ? inObjectFrame(t.surfaceParts, t.collider.centre) : null });
+    targets.push({ so: so, id: t.id, parts: t.surfaceParts ? inObjectFrame(t.surfaceParts, t.collider.centre) : null, touchable: t });
   }
   for (const w of wired) {
     if (targets.some((p) => p.so === w) || layout.touchables.some((t) => t.name === w.name)) continue;
     problems.push(w.name + " is wired in targets but not in the layout: listened to, not placed");
-    targets.push({ so: w, id: idFromTargetName(w.name), parts: null });
+    targets.push({ so: w, id: idFromTargetName(w.name), parts: null, touchable: null });
   }
 
   const anchors: Record<AnchorSlot, SceneObject | null> = { rawZone: null, washSpot: null, bowl: null };

@@ -2,17 +2,21 @@
  * RawprintRules.ts — every Rawprint rule, in one pure module.
  *
  * Owns: hand state (clean / raw); the three setup slots (any order, cooking starts when all are
- *   set); prints (point, normal, target id, order; a touch within dedupeCm of an unwiped print
- *   is a touch ON that print, so it adds none); the dim/bright flag; the wash (a WashRing pinch
+ *   set); prints (point, normal, target id, order, and the marks the hand left there: one per
+ *   fingertip or palm that touched; a touch within dedupeCm of an unwiped print's mark is a touch
+ *   ON that print, so it adds none; more fingers landing while the touch is held join its print);
+ *   the dim/bright flag and, after a wash, the time each print lights up, in the order the trail
+ *   reaches it; the wash (a WashRing pinch
  *   held for washSeconds; letting go pauses and keeps progress; total held seconds; device
  *   route: also both hands over the sink); the salad guard (raw hands within saladGuardCm of
  *   the bowl's rim disc -> amber + chime event before any touch, green again on exit with
  *   saladExitHysteresisCm hysteresis = one save; raw while a bowl print is unwiped); wiping
- *   (clean hands only: rub >= rubTravelCm or hold >= wipeHoldSeconds; a release before that
- *   without a rub is a touch; a raw rub is a touch); the unwiped-print trap and the raw-zone
+ *   (clean hands only: rub >= rubTravelCm or hold >= wipeHoldSeconds, with its progress; a release
+ *   before that without a rub is a touch; a raw rub is a touch); the unwiped-print trap and the raw-zone
  *   "Wash again"; counters; Kitchen clear (and its hide after clearCardSeconds or dismissCard);
  *   the count tag; the edge arrow (caller's isInView, nearest to the head, +N, one ping per
- *   wash, hidden when none is off view or hands are raw); path timing; device 'World' glue
+ *   wash, hidden when none is off view or hands are raw); path timing; the one status line at the
+ *   sink (statusOf: seconds to wash, spots left to wipe, or nothing); device 'World' glue
  *   (setup slots in hint order, then raw-zone rectangle / bowl rim disc classification).
  * Inputs: none. NO imports, no Lens Studio globals or types, erasable TypeScript only, so Node
  *   runs this file directly for tests/rawprint-rules.test.ts (Node 24 strips the types).
@@ -31,11 +35,31 @@ export type SaladRingState = "hidden" | "green" | "amber" | "raw";
 export const RAWPRINT_TARGETS = {
   rawZone: "CuttingBoard",
   washSpot: "Faucet",
+  washSpotLever: "FaucetLever",
   bowl: "SaladBowl",
   washRing: "WashRing",
   world: "World",
   printPrefix: "Print:",
 } as const;
+
+/** Which bit of skin left a mark: a fingertip, a whole finger laid flat, the thumb, or the palm. */
+export type MarkKind = "tip" | "finger" | "thumb" | "palm";
+
+/** One patch of skin on a surface. World cm; directions are unit length. */
+export interface Mark {
+  point: Vec3;
+  normal: Vec3;
+  /** The way the finger points along the surface: the long axis of its oval. */
+  along: Vec3;
+  kind: MarkKind;
+  widthCm: number;
+  lengthCm: number;
+  /** Round things: the surface's own axis and radius, so the mark wraps around it. Flat: null, 0. */
+  axis: Vec3 | null;
+  radiusCm: number;
+  /** A left hand's skin: the drawing (a right hand's) is mirrored. */
+  left?: boolean;
+}
 
 export interface RulesTouch {
   targetId: string;
@@ -43,6 +67,8 @@ export interface RulesTouch {
   point: Vec3;
   normal: Vec3;
   anchor?: Vec3 | null;
+  /** The skin that touches; missing or empty: one fingertip at the point. */
+  marks?: Mark[] | null;
 }
 
 export interface RawprintRulesConfig {
@@ -56,7 +82,11 @@ export interface RawprintRulesConfig {
   rubTravelCm: number; // 4
   wipeHoldSeconds: number; // 1
   clearCardSeconds: number; // 6
-  pathDrawSeconds: number; // 2
+  /** A beat between the last wipe and the card, for the wipe's own light. */
+  clearDelaySeconds: number; // 0
+  pathDrawSeconds: number; // 2: the shortest time the trail takes to run through the prints
+  pathDrawSecondsMax: number; // 6: the longest
+  pathCmPerSecond: number; // 80: a longer trail runs no faster than this, so an eye can follow it
   pathFadeSeconds: number; // 1
   washRingRadiusCm: number; // 20
   washByHandsOver: boolean; // false; true on the device route
@@ -74,7 +104,10 @@ export const DEFAULT_RULES_CONFIG: RawprintRulesConfig = {
   rubTravelCm: 4,
   wipeHoldSeconds: 1,
   clearCardSeconds: 6,
+  clearDelaySeconds: 0,
   pathDrawSeconds: 2,
+  pathDrawSecondsMax: 6,
+  pathCmPerSecond: 80,
   pathFadeSeconds: 1,
   washRingRadiusCm: 20,
   washByHandsOver: false,
@@ -88,6 +121,12 @@ export interface Print {
   normal: Vec3;
   order: number;
   createdAt: number;
+  /** The skin marks of this touch (at least one). */
+  marks: Mark[];
+  /** When it lights up after the last wash (seconds); -1 while the hands are raw. */
+  litAt: number;
+  /** Its place in the trail of the last wash (0, 1, 2 ...), and so the note it rings; -1 while raw. */
+  note: number;
 }
 
 export interface ClearStats {
@@ -99,11 +138,12 @@ export interface ClearStats {
 export type RulesEvent =
   | { type: "zoneSet"; slot: SetupSlot; anchor: Vec3 }
   | { type: "cookingStarted" }
-  | { type: "handsRaw"; cause: "rawZone" | "print"; washAgain: boolean }
+  | { type: "handsRaw"; cause: "rawZone" | "print"; washAgain: boolean; at: Vec3 }
   | { type: "printAdded"; print: Print }
   | { type: "saladWarning"; at: Vec3 }
   | { type: "saladSafe"; saved: boolean }
   | { type: "washCompleted"; at: Vec3; pathPoints: Vec3[]; printsLeft: number }
+  | { type: "printLit"; print: Print }
   | { type: "printWiped"; print: Print }
   | { type: "kitchenClear"; stats: ClearStats }
   | { type: "cardHidden"; reason: "timeout" | "pinch" }
@@ -121,11 +161,35 @@ export interface RulesSnapshot {
   saladSaves: number;
   saladRing: SaladRingState;
   printsBright: boolean;
-  wash: { seconds: number; progress: number; holding: boolean; totalSeconds: number; completed: number };
+  wash: { seconds: number; progress: number; secondsLeft: number; holding: boolean; totalSeconds: number; completed: number };
+  /** The print being wiped right now and how far (0..1); printId -1 when none. */
+  wipe: { printId: number; progress: number };
   countTag: { visible: boolean; mode: "count" | "washAgain"; count: number };
   card: { visible: boolean; stats: ClearStats | null };
   arrow: { visible: boolean; count: number; target: Print | null };
   path: { visible: boolean; points: Vec3[]; drawFraction: number; alpha: number };
+}
+
+/** The one line shown at the sink. */
+export interface SinkStatus {
+  kind: "hidden" | "wash" | "washAgain" | "washing" | "toWipe";
+  /** Seconds left (wash, washAgain, washing) or spots left (toWipe). */
+  value: number;
+}
+
+/**
+ * What the sink says: raw hands get the seconds to wash ("wash", or "washAgain" once a wash has been
+ * undone), a running or paused wash counts them down, clean hands get the spots left to wipe.
+ */
+export function statusOf(s: RulesSnapshot): SinkStatus {
+  if (!s.cooking) return { kind: "hidden", value: 0 };
+  if (s.wash.holding || s.wash.seconds > 0) return { kind: "washing", value: s.wash.secondsLeft };
+  if (s.hand === "raw") {
+    const again = s.countTag.visible && s.countTag.mode === "washAgain";
+    return { kind: again ? "washAgain" : "wash", value: s.wash.secondsLeft };
+  }
+  if (s.countTag.visible && s.countTag.mode === "count" && s.countTag.count > 0) return { kind: "toWipe", value: s.countTag.count };
+  return { kind: "hidden", value: 0 };
 }
 
 // --- Internal constants (geometry the brief fixes; not tunables) -------------------------------
@@ -139,13 +203,20 @@ const RAW_ZONE_BELOW_CM = 3;
 const RAW_ZONE_ABOVE_CM = 12;
 /** Greens heap a little over the rim: a 'World' point this far above it still hits the bowl. */
 const BOWL_ABOVE_RIM_CM = 6;
+/** One hand leaves at most this many marks in one print (five fingers and the palm). */
+const MAX_MARKS = 6;
+/** A finger that lands this close to a mark of the same print is that same finger. */
+const SAME_FINGER_CM = 1;
+/** A fingertip pad pressed on a surface, when the touch brings no marks of its own. */
+const TIP_WIDTH_CM = 1.7;
+const TIP_LENGTH_CM = 2.3;
 const EPS = 1e-9;
 
 type PinchKind = "wash" | "printClean" | "inert";
 
 interface Pinch {
   kind: PinchKind;
-  printId: number; // printClean only
+  printId: number; // printClean: the print under it; inert: the print this touch made, else -1
   startedAt: number;
   last: Vec3;
   travel: number; // cm of path while pinched
@@ -162,6 +233,20 @@ function copyOrNull(v: Vec3 | null): Vec3 | null {
   return v ? copy(v) : null;
 }
 
+function cloneMark(m: Mark): Mark {
+  return {
+    point: copy(m.point),
+    normal: copy(m.normal),
+    along: copy(m.along),
+    kind: m.kind,
+    widthCm: m.widthCm,
+    lengthCm: m.lengthCm,
+    axis: m.axis ? copy(m.axis) : null,
+    radiusCm: m.radiusCm,
+    left: !!m.left,
+  };
+}
+
 function clonePrint(p: Print): Print {
   return {
     id: p.id,
@@ -170,7 +255,36 @@ function clonePrint(p: Print): Print {
     normal: copy(p.normal),
     order: p.order,
     createdAt: p.createdAt,
+    marks: p.marks.map(cloneMark),
+    litAt: p.litAt,
+    note: p.note,
   };
+}
+
+/** The usable marks of a touch (copied, at most MAX_MARKS), or one plain fingertip at its point. */
+function marksOf(marks: Mark[] | null | undefined, point: Vec3, normal: Vec3): Mark[] {
+  const out: Mark[] = [];
+  const list = marks || [];
+  for (let i = 0; i < list.length && out.length < MAX_MARKS; i++) {
+    const m = list[i];
+    if (m && isFiniteVec(m.point) && isFiniteVec(m.normal) && isFiniteVec(m.along) && m.widthCm > 0 && m.lengthCm > 0) out.push(cloneMark(m));
+  }
+  if (out.length === 0) {
+    out.push({
+      point: copy(point), normal: copy(normal), along: alongOf(normal), kind: "tip",
+      widthCm: TIP_WIDTH_CM, lengthCm: TIP_LENGTH_CM, axis: null, radiusCm: 0,
+    });
+  }
+  return out;
+}
+
+/** A direction along the surface: away from the user (-Z) on a level one, else up it. */
+function alongOf(n: Vec3): Vec3 {
+  const ref = Math.abs(n.y) > 0.7 ? { x: 0, y: 0, z: -1 } : { x: 0, y: 1, z: 0 };
+  const k = ref.x * n.x + ref.y * n.y + ref.z * n.z;
+  const d = { x: ref.x - n.x * k, y: ref.y - n.y * k, z: ref.z - n.z * k };
+  const l = Math.sqrt(d.x * d.x + d.y * d.y + d.z * d.z);
+  return l > 1e-6 ? { x: d.x / l, y: d.y / l, z: d.z / l } : { x: 1, y: 0, z: 0 };
 }
 
 function dist(a: Vec3, b: Vec3): number {
@@ -220,6 +334,7 @@ export class RawprintRules {
 
   private handPoints: Vec3[] = [];
   private pinch: Pinch | null = null;
+  private clock = 0; // the last `now` a caller passed
 
   private countTag: { visible: boolean; mode: "count" | "washAgain"; count: number } = {
     visible: false,
@@ -231,6 +346,7 @@ export class RawprintRules {
     stats: null,
     shownAt: 0,
   };
+  private clearDueAt: number | null = null; // the kitchen is clear, the card is on its way
   private arrowArmed = false; // after a wash, until hands turn raw
   private pingedThisWash = false;
   private arrow: { visible: boolean; count: number; target: Print | null } = {
@@ -238,6 +354,8 @@ export class RawprintRules {
     count: 0,
     target: null,
   };
+  private pathSeconds = 0; // how long this wash's trail takes to run through its prints
+  private unlit: number[] = []; // ids of the prints the trail has not reached yet
   private path: { visible: boolean; points: Vec3[]; startedAt: number; drawFraction: number; alpha: number } = {
     visible: false,
     points: [],
@@ -258,7 +376,10 @@ export class RawprintRules {
       rubTravelCm: DEFAULT_RULES_CONFIG.rubTravelCm,
       wipeHoldSeconds: DEFAULT_RULES_CONFIG.wipeHoldSeconds,
       clearCardSeconds: DEFAULT_RULES_CONFIG.clearCardSeconds,
+      clearDelaySeconds: DEFAULT_RULES_CONFIG.clearDelaySeconds,
       pathDrawSeconds: DEFAULT_RULES_CONFIG.pathDrawSeconds,
+      pathDrawSecondsMax: DEFAULT_RULES_CONFIG.pathDrawSecondsMax,
+      pathCmPerSecond: DEFAULT_RULES_CONFIG.pathCmPerSecond,
       pathFadeSeconds: DEFAULT_RULES_CONFIG.pathFadeSeconds,
       washRingRadiusCm: DEFAULT_RULES_CONFIG.washRingRadiusCm,
       washByHandsOver: DEFAULT_RULES_CONFIG.washByHandsOver,
@@ -289,6 +410,7 @@ export class RawprintRules {
   /** One touch phase. begin starts (and classifies) a touch; update / end continue the active one. */
   touch(t: RulesTouch, now: number): RulesEvent[] {
     const ev: RulesEvent[] = [];
+    this.clock = now;
     if (!t || !isFiniteVec(t.point)) return ev;
     if (t.phase === "begin") this.beginTouch(t, now, ev);
     else this.continueTouch(t, now, ev);
@@ -315,7 +437,9 @@ export class RawprintRules {
   /** Per frame: wash time, hold-to-wipe, card timeout, path timing, edge arrow. */
   update(now: number, head: Vec3 | null, isInView: (p: Vec3) => boolean): RulesEvent[] {
     const ev: RulesEvent[] = [];
+    this.clock = now;
     this.accrueWash(now, ev);
+    this.reportLit(now, ev);
     const p = this.pinch;
     if (p && p.kind === "printClean" && !p.done && now - p.startedAt >= this.cfg.wipeHoldSeconds - EPS) {
       p.done = true;
@@ -325,6 +449,7 @@ export class RawprintRules {
       this.card = { visible: false, stats: null, shownAt: this.card.shownAt };
       ev.push({ type: "cardHidden", reason: "timeout" });
     }
+    this.openDueCard(now, ev);
     this.updatePath(now);
     this.updateArrow(head, isInView, ev);
     return ev;
@@ -361,10 +486,12 @@ export class RawprintRules {
       wash: {
         seconds: this.washHeld,
         progress: clamp01(this.washHeld / this.cfg.washSeconds),
+        secondsLeft: Math.ceil(this.cfg.washSeconds - this.washHeld - 1e-6),
         holding: this.isHolding(),
         totalSeconds: this.washTotal,
         completed: this.washCompleted,
       },
+      wipe: this.wipeState(),
       countTag: { visible: this.countTag.visible, mode: this.countTag.mode, count: this.countTag.count },
       card: {
         visible: this.card.visible,
@@ -382,6 +509,15 @@ export class RawprintRules {
         alpha: this.path.alpha,
       },
     };
+  }
+
+  /** The wipe under way: the farther along of its rub and its hold. */
+  private wipeState(): { printId: number; progress: number } {
+    const p = this.pinch;
+    if (!p || p.kind !== "printClean" || p.done) return { printId: -1, progress: 0 };
+    const rub = this.cfg.rubTravelCm > 0 ? p.travel / this.cfg.rubTravelCm : 1;
+    const hold = this.cfg.wipeHoldSeconds > 0 ? (this.clock - p.startedAt) / this.cfg.wipeHoldSeconds : 1;
+    return { printId: p.printId, progress: clamp01(Math.max(rub, hold)) };
   }
 
   // ===== Touches ============================================================================
@@ -421,12 +557,12 @@ export class RawprintRules {
     const cls = this.classify(t.targetId, point);
     if (cls === "ignore") return;
     if (cls === "rawZone") {
-      if (this.hand === "clean") this.makeRaw("rawZone", this.prints.length > 0, ev);
+      if (this.hand === "clean") this.makeRaw("rawZone", this.prints.length > 0, point, ev);
       return; // raw-zone touches never add a print
     }
     if (this.hand !== "raw") return; // clean hands touching anything else: nothing
     const targetId = cls === "bowl" ? RAWPRINT_TARGETS.bowl : t.targetId;
-    this.addPrint(targetId, point, normal, now, ev);
+    this.pinch.printId = this.addPrint(targetId, point, normal, marksOf(t.marks, point, normal), now, ev);
   }
 
   private continueTouch(t: RulesTouch, now: number, ev: RulesEvent[]): void {
@@ -442,6 +578,8 @@ export class RawprintRules {
       }
     } else if (p.kind === "wash") {
       this.accrueWash(now, ev);
+    } else if (p.kind === "inert" && p.printId >= 0 && t.marks && t.marks.length > 0) {
+      this.joinMarks(p.printId, t.marks);
     }
     if (t.phase === "end") this.endPinch(now, ev);
   }
@@ -456,7 +594,7 @@ export class RawprintRules {
     }
     if (p.kind === "printClean" && !p.done) {
       // Let go within the hold time without a rub: a touch, not a wipe -> raw again, no print.
-      if (this.hand === "clean" && this.findPrint(p.printId) >= 0) this.makeRaw("print", true, ev);
+      if (this.hand === "clean" && this.findPrint(p.printId) >= 0) this.makeRaw("print", true, p.last, ev);
     }
   }
 
@@ -470,7 +608,7 @@ export class RawprintRules {
   private setupTouch(targetId: string, anchor: Vec3 | null, point: Vec3, ev: RulesEvent[]): void {
     let slot: SetupSlot | null = null;
     if (targetId === RAWPRINT_TARGETS.rawZone) slot = "rawZone";
-    else if (targetId === RAWPRINT_TARGETS.washSpot) slot = "washSpot";
+    else if (targetId === RAWPRINT_TARGETS.washSpot || targetId === RAWPRINT_TARGETS.washSpotLever) slot = "washSpot";
     else if (targetId === RAWPRINT_TARGETS.bowl) slot = "bowl";
     else if (targetId === RAWPRINT_TARGETS.world) {
       for (let i = 0; i < SLOT_ORDER.length; i++) {
@@ -533,10 +671,12 @@ export class RawprintRules {
     let best: Print | null = null;
     let bestD = this.cfg.dedupeCm + EPS;
     for (let i = 0; i < this.prints.length; i++) {
-      const d = dist(this.prints[i].point, point);
+      const p = this.prints[i];
+      let d = dist(p.point, point);
+      for (let k = 0; k < p.marks.length; k++) d = Math.min(d, dist(p.marks[k].point, point));
       if (d <= bestD) {
         bestD = d;
-        best = this.prints[i];
+        best = p;
       }
     }
     return best;
@@ -554,15 +694,20 @@ export class RawprintRules {
 
   // ===== Hand state, prints, wipes =========================================================
 
-  private makeRaw(cause: "rawZone" | "print", washAgain: boolean, ev: RulesEvent[]): void {
+  private makeRaw(cause: "rawZone" | "print", washAgain: boolean, at: Vec3, ev: RulesEvent[]): void {
     this.hand = "raw";
+    for (let i = 0; i < this.prints.length; i++) {
+      this.prints[i].litAt = -1;
+      this.prints[i].note = -1;
+    }
+    this.unlit = [];
     this.arrowArmed = false;
     this.arrow = { visible: false, count: 0, target: null };
     if (washAgain) this.countTag = { visible: true, mode: "washAgain", count: this.prints.length };
-    ev.push({ type: "handsRaw", cause, washAgain });
+    ev.push({ type: "handsRaw", cause, washAgain, at: copy(at) });
   }
 
-  private addPrint(targetId: string, point: Vec3, normal: Vec3, now: number, ev: RulesEvent[]): void {
+  private addPrint(targetId: string, point: Vec3, normal: Vec3, marks: Mark[], now: number, ev: RulesEvent[]): number {
     this.printCount++;
     const p: Print = {
       id: this.nextPrintId++,
@@ -571,12 +716,29 @@ export class RawprintRules {
       normal: copy(normal),
       order: this.printCount,
       createdAt: now,
+      marks,
+      litAt: -1,
+      note: -1,
     };
     this.prints.push(p);
     if (this.countTag.visible) this.countTag.count = this.prints.length;
     // Raw hands touched the bowl anyway: the ring turns raw (no save for this approach).
     if (targetId === RAWPRINT_TARGETS.bowl) this.saladWarning = false;
     ev.push({ type: "printAdded", print: clonePrint(p) });
+    return p.id;
+  }
+
+  /** Fingers that land while the touch is still held belong to its print. */
+  private joinMarks(printId: number, marks: Mark[]): void {
+    const i = this.findPrint(printId);
+    if (i < 0) return;
+    const p = this.prints[i];
+    const more = marksOf(marks, p.point, p.normal);
+    for (let k = 0; k < more.length && p.marks.length < MAX_MARKS; k++) {
+      let same = false;
+      for (let j = 0; j < p.marks.length && !same; j++) same = dist(p.marks[j].point, more[k].point) <= SAME_FINGER_CM;
+      if (!same) p.marks.push(more[k]);
+    }
   }
 
   private wipe(printId: number, now: number, ev: RulesEvent[]): void {
@@ -592,19 +754,27 @@ export class RawprintRules {
       if (this.prints.length > 0) this.path.points = this.currentPathPoints();
       else this.hidePath();
     }
-    if (this.prints.length === 0) this.showKitchenClear(now, ev);
+    if (this.prints.length === 0) this.kitchenCleared(now, ev);
   }
 
-  private showKitchenClear(now: number, ev: RulesEvent[]): void {
+  private kitchenCleared(now: number, ev: RulesEvent[]): void {
+    this.countTag = { visible: false, mode: "count", count: 0 };
+    this.arrow = { visible: false, count: 0, target: null };
+    this.clearDueAt = now + this.cfg.clearDelaySeconds;
+    this.openDueCard(now, ev);
+  }
+
+  private openDueCard(now: number, ev: RulesEvent[]): void {
+    if (this.clearDueAt === null || now < this.clearDueAt - EPS) return;
+    this.clearDueAt = null;
+    if (this.prints.length > 0) return; // raw hands left a new print first
     const stats: ClearStats = {
       spotsWiped: this.spotsWiped,
       saladSaves: this.saladSaves,
       washSeconds: Math.round(this.washTotal),
     };
     this.card = { visible: true, stats, shownAt: now };
-    this.countTag = { visible: false, mode: "count", count: 0 };
     this.spotsWiped = 0; // counts prints wiped since setup or the last Kitchen clear
-    this.arrow = { visible: false, count: 0, target: null };
     ev.push({ type: "kitchenClear", stats: { spotsWiped: stats.spotsWiped, saladSaves: stats.saladSaves, washSeconds: stats.washSeconds } });
   }
 
@@ -659,13 +829,44 @@ export class RawprintRules {
     const pathPoints = printsLeft > 0 ? this.currentPathPoints() : [];
     if (printsLeft > 0) {
       this.path = { visible: true, points: pathPoints, startedAt: now, drawFraction: 0, alpha: 1 };
+      this.lightInOrder(pathPoints, now);
       this.countTag = { visible: true, mode: "count", count: printsLeft };
     }
     const at = this.zones.washSpot ? copy(this.zones.washSpot) : { x: 0, y: 0, z: 0 };
     const eventPoints: Vec3[] = [];
     for (let i = 0; i < pathPoints.length; i++) eventPoints.push(copy(pathPoints[i]));
     ev.push({ type: "washCompleted", at, pathPoints: eventPoints, printsLeft });
-    if (printsLeft === 0) this.showKitchenClear(now, ev);
+    if (printsLeft === 0) this.kitchenCleared(now, ev);
+  }
+
+  /** Each print lights up when the trail, drawn at an even speed, reaches it. */
+  private lightInOrder(pathPoints: Vec3[], now: number): void {
+    const from = pathPoints.length - this.prints.length; // 1 when the trail starts at the raw zone
+    let total = 0;
+    for (let i = 1; i < pathPoints.length; i++) total += dist(pathPoints[i - 1], pathPoints[i]);
+    const pace = this.cfg.pathCmPerSecond > 0 ? total / this.cfg.pathCmPerSecond : 0;
+    this.pathSeconds = Math.max(this.cfg.pathDrawSeconds, Math.min(this.cfg.pathDrawSecondsMax, pace));
+    let run = 0;
+    for (let i = 0; i < pathPoints.length; i++) {
+      if (i > 0) run += dist(pathPoints[i - 1], pathPoints[i]);
+      if (i < from) continue;
+      const p = this.prints[i - from];
+      p.litAt = now + (total > 0 ? (this.pathSeconds * run) / total : 0);
+      p.note = i - from;
+    }
+    this.unlit = this.prints.map((p) => p.id);
+  }
+
+  /** Says once, for each print, that the trail has reached it. */
+  private reportLit(now: number, ev: RulesEvent[]): void {
+    if (this.unlit.length === 0) return;
+    this.unlit = this.unlit.filter((id) => {
+      const i = this.findPrint(id);
+      if (i < 0) return false; // wiped before the trail got there
+      if (now < this.prints[i].litAt - EPS) return true;
+      ev.push({ type: "printLit", print: clonePrint(this.prints[i]) });
+      return false;
+    });
   }
 
   private bothHandsOverSink(points: Vec3[]): boolean {
@@ -728,7 +929,7 @@ export class RawprintRules {
   private updatePath(now: number): void {
     if (!this.path.visible) return;
     const e = now - this.path.startedAt;
-    const draw = this.cfg.pathDrawSeconds;
+    const draw = this.pathSeconds;
     const fade = this.cfg.pathFadeSeconds;
     if (e >= draw + fade - EPS) {
       this.hidePath();

@@ -1,7 +1,7 @@
 /**
  * C5b_edge_arrow - Done criterion 5b: after the wash a print out of view gets the edge arrow with
  * "+N" (N = prints out of view) and a soft ping that plays once per wash.
- * Interactor: RawprintLeafInteractor. The off-view print is on the fridge handle (x 144 cm, far
+ * Interactor: RawprintLeafInteractor. The off-view print is on the fridge handle (x 133 cm, far
  * right of the default view); a phone print is added too, and N is checked against the test's own
  * camera.isSphereVisible count.
  */

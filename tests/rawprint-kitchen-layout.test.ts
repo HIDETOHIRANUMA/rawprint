@@ -1,49 +1,44 @@
 // tests/rawprint-kitchen-layout.test.ts — node:test over Assets/Scripts/Core/RawprintKitchenLayout.ts,
-// the one layout table of the preview kitchen's touchables and anchors (fix cycle 3).
+// the one layout table of the preview kitchen's touchables and anchors.
 // Run from the project folder: node --test 'tests/*.test.ts'   (Node 24 strips the types; no npm)
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { KITCHEN_LAYOUT, validateKitchenLayout, idFromTargetName } from "../Assets/Scripts/Core/RawprintKitchenLayout.ts";
+import { KITCHEN_LAYOUT, validateKitchenLayout, idFromTargetName, inHole } from "../Assets/Scripts/Core/RawprintKitchenLayout.ts";
 import type { ColliderSpec, KitchenLayout, KitchenTouchable } from "../Assets/Scripts/Core/RawprintKitchenLayout.ts";
 import type { SurfacePart, Vec3 } from "../Assets/Scripts/Core/RawprintSurfaceHit.ts";
 
 const v = (x: number, y: number, z: number): Vec3 => ({ x, y, z });
+const add = (a: Vec3, b: Vec3): Vec3 => v(a.x + b.x, a.y + b.y, a.z + b.z);
 const sub = (a: Vec3, b: Vec3): Vec3 => v(a.x - b.x, a.y - b.y, a.z - b.z);
 const dot = (a: Vec3, b: Vec3): number => a.x * b.x + a.y * b.y + a.z * b.z;
 const len = (a: Vec3): number => Math.sqrt(dot(a, a));
 const clone = (l: KitchenLayout): KitchenLayout => structuredClone(l);
 
-/**
- * The stand-in scene before this cycle, read from the live editor scene, the Headless Preview 2
- * runtime and Assets/Scene.scene: name, world position (cm), yaw (deg), collider.
- */
-const SCENE: Array<[string, Vec3, number, string]> = [
-  ["CuttingBoardTarget", v(0, -67, -50), 0, "box 40 x 6 x 28"],
-  ["FaucetTarget", v(71, -52, -80), 0, "box 6 x 36 x 6"],
-  ["FaucetLeverTarget", v(84, -64, -80), 0, "box 4 x 12 x 4"],
-  ["SaladBowlTarget", v(-50, -65, -50), 0, "cylinder y r 14 l 10"],
-  ["SaltShakerTarget", v(18, -65, -77), 0, "cylinder y r 2.5 l 10"],
-  ["PepperMillTarget", v(32, -60, -78), 0, "cylinder y r 3 l 20"],
-  ["PhoneTarget", v(31.75, -69.6, -34.5), 0, "box 7 x 0.8 x 15"],
-  ["TowelTarget", v(114, -69, -52.5), 90, "box 25 x 2 x 15"],
-  ["FridgeHandleTarget", v(144, -35, -22), 0, "box 3 x 30 x 6"],
-];
-const SCENE_ANCHORS: Array<["rawZone" | "washSpot" | "bowl", string, Vec3]> = [
-  ["rawZone", "RawZoneAnchor", v(0, -68, -50)],
-  ["washSpot", "WashSpotAnchor", v(71, -69, -52.5)],
-  ["bowl", "SaladAnchor", v(-50, -60, -50)],
-];
-
-function describe(c: ColliderSpec): string {
-  if (c.kind === "box") return `box ${c.size.x} x ${c.size.y} x ${c.size.z}`;
-  return `cylinder ${["x", "y", "z"][c.axis]} r ${c.radius} l ${c.length}`;
-}
+/** What the kitchen model says about itself: the file its bake wrote (cm, eye at the origin). */
+interface ModelThing { base: number[]; size?: number[]; yaw?: number }
+const MODEL = JSON.parse(readFileSync(new URL("./kitchen-layout-cm.json", import.meta.url), "utf8")) as Record<string, ModelThing>;
+/** Touch target -> the model's name for the thing. */
+const MODEL_NAME: Record<string, string> = {
+  CuttingBoard: "Board", Faucet: "Faucet", FaucetLever: "Faucet", SaladBowl: "Bowl", SaltShaker: "Salt",
+  PepperMill: "Pepper", Phone: "Phone", Towel: "Towel", FridgeHandle: "FridgeHandle",
+};
+const SLOTS: Array<"rawZone" | "washSpot" | "bowl"> = ["rawZone", "washSpot", "bowl"];
+const at = (k: string): Vec3 => v(MODEL[k].base[0], MODEL[k].base[1], MODEL[k].base[2]);
+const near = (a: Vec3, b: Vec3, tol: number, label: string): void =>
+  assert.ok(len(sub(a, b)) <= tol, `${label}: ${JSON.stringify(a)} is ${len(sub(a, b))} cm from ${JSON.stringify(b)}`);
 
 function axisOf(axis: number | Vec3): Vec3 {
   if (typeof axis === "number") return [v(1, 0, 0), v(0, 1, 0), v(0, 0, 1)][axis];
   const l = len(axis);
   return v(axis.x / l, axis.y / l, axis.z / l);
+}
+
+/** A cylinder's axis end (target-local): sign +1 or -1. */
+function along(p: SurfacePart & { kind: "cylinder" }, sign: number): Vec3 {
+  const a = axisOf(p.axis);
+  const c = p.centre || v(0, 0, 0);
+  return v(c.x + (a.x * sign * p.length) / 2, c.y + (a.y * sign * p.length) / 2, c.z + (a.z * sign * p.length) / 2);
 }
 
 /** Points on a part's surface: box corners, or a cylinder's two end rims and its axis ends. */
@@ -92,13 +87,13 @@ function find(l: KitchenLayout, name: string): KitchenTouchable {
   return t;
 }
 
-test("1. the layout validates: 9 unique names and ids, positive sizes, parts inside the collider, 3 anchors", () => {
+test("1. the layout validates: 10 unique names and ids, positive sizes, parts inside the collider, 3 anchors", () => {
   assert.deepEqual(validateKitchenLayout(KITCHEN_LAYOUT), []);
   assert.equal(KITCHEN_LAYOUT.rootName, "PreviewKitchen (stand-in)");
   const t = KITCHEN_LAYOUT.touchables;
-  assert.equal(t.length, 9);
-  assert.equal(new Set(t.map((x) => x.name)).size, 9, "unique names");
-  assert.equal(new Set(t.map((x) => x.id)).size, 9, "unique ids");
+  assert.equal(t.length, 10);
+  assert.equal(new Set(t.map((x) => x.name)).size, 10, "unique names");
+  assert.equal(new Set(t.map((x) => x.id)).size, 10, "unique ids");
   for (const x of t) {
     assert.ok(x.name.endsWith("Target"), x.name);
     assert.equal(x.id, x.name.slice(0, -"Target".length), `${x.name}: id = name without Target`);
@@ -119,46 +114,87 @@ test("1. the layout validates: 9 unique names and ids, positive sizes, parts ins
   assert.deepEqual([a.rawZone.name, a.washSpot.name, a.bowl.name], ["RawZoneAnchor", "WashSpotAnchor", "SaladAnchor"]);
 });
 
-test("2. the table reproduces the stand-in scene as authored: nothing moves or changes size", () => {
-  assert.deepEqual(KITCHEN_LAYOUT.touchables.map((x) => x.name), SCENE.map((s) => s[0]));
-  for (const [name, position, yaw, collider] of SCENE) {
-    const t = find(KITCHEN_LAYOUT, name);
-    assert.deepEqual(t.position, position, `${name}: position`);
-    assert.equal(t.yawDeg, yaw, `${name}: yaw`);
-    assert.equal(describe(t.collider), collider, `${name}: collider`);
-    const c = t.collider.centre;
-    assert.ok(!c || (c.x === 0 && c.y === 0 && c.z === 0), `${name}: no collider offset, the object stays put`);
+test("2. every target stands where the kitchen model has it, turned the same way and about as big", () => {
+  for (const t of KITCHEN_LAYOUT.touchables) {
+    const m = MODEL[MODEL_NAME[t.id]];
+    if (!m) continue; // the worktop: next test
+    assert.deepEqual(t.position, at(MODEL_NAME[t.id]), `${t.name}: position`);
+    assert.equal(t.yawDeg, m.yaw || 0, `${t.name}: yaw`);
+    if (t.id === "Faucet" || t.id === "FaucetLever" || !m.size) continue; // the model lists the faucet's column only
+    const c = t.collider;
+    const size = c.kind === "box" ? v(c.size.x, c.size.y, c.size.z) : v(2 * c.radius, c.length, 2 * c.radius);
+    const names = ["x", "y", "z"] as const;
+    names.forEach((k, i) => {
+      const off = size[k] - m.size![i];
+      assert.ok(off >= -0.05 && off <= 3.2, `${t.name}: ${k} ${size[k]} for the model's ${m.size![i]}`);
+    });
   }
-  for (const [slot, name, position] of SCENE_ANCHORS) {
-    const a = KITCHEN_LAYOUT.anchors[slot];
-    assert.equal(a.name, name);
-    assert.deepEqual(a.position, position, `${name}: position`);
-    assert.equal(a.yawDeg, 0, `${name}: yaw`);
-  }
+  assert.equal(KITCHEN_LAYOUT.touchables.filter((t) => MODEL_NAME[t.id]).length, 9);
 });
 
-test("3. the thin things list their visible parts (lever, faucet, fridge handle); the others none", () => {
-  const thin = KITCHEN_LAYOUT.touchables.filter((x) => x.surfaceParts && x.surfaceParts.length > 0).map((x) => x.id);
-  assert.deepEqual(thin.sort(), ["Faucet", "FaucetLever", "FridgeHandle"]);
-  // The lever stem's axis (84, -80) and the handle bar's (144, z -20.25): the parts' cylinders sit there.
-  for (const p of find(KITCHEN_LAYOUT, "FaucetLeverTarget").surfaceParts || []) {
-    assert.equal(p.kind, "cylinder");
-    if (p.kind === "cylinder") assert.ok(!p.centre || (p.centre.x === 0 && p.centre.z === 0), "lever parts on its axis");
-  }
-  const bar = (find(KITCHEN_LAYOUT, "FridgeHandleTarget").surfaceParts || [])[0];
-  assert.ok(bar && bar.kind === "cylinder" && bar.radius === 1.25 && bar.length === 30);
-  assert.deepEqual(bar.centre, v(0, 0, 1.75), "bar axis at world z -20.25");
-  const column = (find(KITCHEN_LAYOUT, "FaucetTarget").surfaceParts || [])[1];
-  assert.ok(column && column.kind === "cylinder" && column.radius === 1.25, "faucet column r 1.25");
+test("3. the worktop has the sink's hole; the anchors sit on the board, at the sink's rim and at the bowl's rim", () => {
+  const top = find(KITCHEN_LAYOUT, "WorktopTarget");
+  assert.equal(top.position.y, at("Board").y, "the worktop is what the board lies on");
+  const c = top.collider;
+  assert.ok(c.kind === "box" && c.centre && Math.abs(c.centre.y + c.size.y / 2) < 1e-9, "its collider ends at the surface");
+  assert.equal((top.holes || []).length, 1);
+  const h = top.holes![0];
+  near(v(top.position.x + h.x, top.position.y, top.position.z + h.z), at("Sink"), 1e-9, "hole centre");
+  assert.deepEqual([h.width, h.depth], [MODEL.Sink.size![0], MODEL.Sink.size![2]]);
+  // Local points: in the basin, on the worktop beside it, in front of it.
+  assert.equal(inHole(top.holes, v(h.x, 0, h.z)), true);
+  assert.equal(inHole(top.holes, v(h.x - 25.9, 0, h.z + 19.9)), true);
+  assert.equal(inHole(top.holes, v(h.x - 26.1, 0, h.z)), false);
+  assert.equal(inHole(top.holes, v(h.x, 0, h.z + 20.1)), false);
+  assert.equal(inHole(undefined, v(h.x, 0, h.z)), false);
+
+  const a = KITCHEN_LAYOUT.anchors;
+  near(a.rawZone.position, add(at("Board"), v(0, MODEL.Board.size![1], 0)), 1e-9, "RawZoneAnchor");
+  near(a.washSpot.position, at("Sink"), 1e-9, "WashSpotAnchor");
+  near(a.bowl.position, add(at("Bowl"), v(0, MODEL.Bowl.size![1], 0)), 0.5, "SaladAnchor");
+  // The running water starts and lands where the model has the spray head and the basin.
+  const src = readFileSync(new URL("../Assets/Scripts/RawprintSceneContracts.ts", import.meta.url), "utf8");
+  const water = (key: string): Vec3 => {
+    const m = new RegExp(key + ": \\[([-0-9., ]+)\\]").exec(src);
+    assert.ok(m, `KITCHEN_WATER.${key}`);
+    const n = m[1].split(",").map(Number);
+    return v(n[0], n[1], n[2]);
+  };
+  near(water("spoutCm"), at("Spout"), 0.5, "spout");
+  near(water("floorCm"), at("BasinFloor"), 1, "basin floor");
 });
 
-test("4. the table's names are the scene contract's (RawprintSceneContracts)", () => {
+test("4. the shaped things list their visible parts, on the model's own shapes; the others none", () => {
+  const shaped = KITCHEN_LAYOUT.touchables.filter((x) => x.surfaceParts && x.surfaceParts.length > 0).map((x) => x.id);
+  assert.deepEqual(shaped.sort(), ["CuttingBoard", "Faucet", "FaucetLever", "FridgeHandle", "PepperMill", "SaltShaker"]);
+  // The lever's last piece ends at the model's lever tip, the spray head at the model's spout.
+  const lever = find(KITCHEN_LAYOUT, "FaucetLeverTarget");
+  const arm = lever.surfaceParts![lever.surfaceParts!.length - 1];
+  assert.ok(arm.kind === "cylinder" && arm.centre);
+  if (arm.kind === "cylinder") near(add(lever.position, along(arm, 1)), at("Lever"), 0.05, "lever tip");
+  const faucet = find(KITCHEN_LAYOUT, "FaucetTarget");
+  const head = faucet.surfaceParts![faucet.surfaceParts!.length - 1];
+  if (head.kind === "cylinder") near(add(faucet.position, along(head, -1)), at("Spout"), 0.05, "spray head mouth");
+  // Every tube piece starts where the one before it ends.
+  const tube = faucet.surfaceParts!.slice(2, -1);
+  for (let i = 1; i < tube.length; i++) {
+    const [p, q] = [tube[i - 1], tube[i]];
+    if (p.kind === "cylinder" && q.kind === "cylinder") near(along(q, -1), along(p, 1), 0.01, `gooseneck joint ${i}`);
+  }
+  // Board and chicken: three thighs lying on the board's top.
+  const [slab, ...meat] = find(KITCHEN_LAYOUT, "CuttingBoardTarget").surfaceParts!;
+  assert.ok(slab.kind === "box" && slab.size.y === MODEL.Board.size![1]);
+  assert.equal(meat.length, 3);
+  for (const m of meat) assert.ok(m.kind === "cylinder" && Math.abs(m.centre!.y - m.length / 2 - 2.5) < 1e-9, "on the board");
+});
+
+test("5. the table's names are the scene contract's (RawprintSceneContracts)", () => {
   const src = readFileSync(new URL("../Assets/Scripts/RawprintSceneContracts.ts", import.meta.url), "utf8");
   const ids = /STAND_IN_TARGET_IDS = \[([^\]]*)\]/.exec(src);
   assert.ok(ids, "STAND_IN_TARGET_IDS found");
   const contractIds = (ids[1].match(/"([^"]+)"/g) || []).map((s) => s.slice(1, -1));
   assert.deepEqual(KITCHEN_LAYOUT.touchables.map((x) => x.id).sort(), contractIds.slice().sort());
-  for (const [slot] of SCENE_ANCHORS) {
+  for (const slot of SLOTS) {
     const m = new RegExp(slot + ': "([^"]+)"').exec(src);
     assert.ok(m, `ANCHOR_NAMES.${slot}`);
     assert.equal(KITCHEN_LAYOUT.anchors[slot].name, m[1]);
@@ -168,7 +204,7 @@ test("4. the table's names are the scene contract's (RawprintSceneContracts)", (
   assert.equal(KITCHEN_LAYOUT.rootName, root[1]);
 });
 
-test("5. the validator names every problem and leaves the table alone", () => {
+test("6. the validator names every problem and leaves the table alone", () => {
   const before = JSON.stringify(KITCHEN_LAYOUT);
   const expect = (mutate: (l: KitchenLayout) => void, phrase: string): void => {
     const l = clone(KITCHEN_LAYOUT);
@@ -185,16 +221,17 @@ test("5. the validator names every problem and leaves the table alone", () => {
   expect((l) => { l.touchables[5].yawDeg = Infinity; }, "yawDeg is not finite");
   expect((l) => {
     const p = (find(l, "FaucetLeverTarget").surfaceParts || [])[0];
-    if (p.kind === "cylinder") p.radius = 2.5; // the rosette wider than the 4 cm box
+    if (p.kind === "cylinder") p.radius = 2.5; // the hub wider than the box
   }, "reaches outside the collider");
   expect((l) => {
-    const p = (find(l, "FaucetTarget").surfaceParts || [])[3];
-    if (p.centre) p.centre.z += 2; // the gooseneck piece pushed out of the box front
+    const p = (find(l, "FaucetTarget").surfaceParts || []).slice(-1)[0];
+    if (p.centre) p.centre.z += 2; // the spray head pushed out of the box front
   }, "reaches outside the collider");
   expect((l) => {
     const p = (find(l, "FridgeHandleTarget").surfaceParts || [])[1];
     if (p.kind === "cylinder") p.axis = v(0, 0, 0);
   }, "needs positive finite sizes and a valid axis");
+  expect((l) => { find(l, "WorktopTarget").holes![0].width = 0; }, "holes[0] needs a finite centre and positive sizes");
   expect((l) => { delete (l.anchors as Partial<KitchenLayout["anchors"]>).bowl; }, "anchor bowl is missing");
   expect((l) => { l.anchors.washSpot.name = "FaucetTarget"; }, "is used twice");
   expect((l) => { l.anchors.rawZone.position.y = NaN; }, "anchor rawZone: position");

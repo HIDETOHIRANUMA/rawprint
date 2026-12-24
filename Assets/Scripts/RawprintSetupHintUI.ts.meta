@@ -29,10 +29,7 @@
   ExportUid: 00000000-0000-0000-0000-000000000000
   PackagePolicy: CanBeUnpacked
   ScriptInputsHidden:
-    hintText: false
-    outlineColor: false
-    textColor: false
-    textHeightCm: false
+    {}
   ScriptTypesHidden:
     {}
   ReadMe: !<reference> 00000000-0000-0000-0000-000000000000
@@ -42,15 +39,10 @@
   Attachments:
     []
   DefaultScriptInputs:
-    - hintText: "Pinch the board, the faucet and the bowl"
-      textColor: !<Vec4> {x: 0.956900, y: 0.968600, z: 0.980400, w: 1.000000}
-      outlineColor: !<Vec4> {x: 0.247100, y: 0.878400, z: 1.000000, w: 1.000000}
-      textHeightCm: 1.500000
+    -
+      {}
   ScriptTypes:
     -
       {}
   InputLines:
-    - '// @input string hintText = "Pinch the board, the faucet and the bowl" {"hint":"The one line of the setup hint"}'
-    - '// @input vec4 textColor = {0.9569,0.9686,0.9804,1} {"hint":"Text fill colour (brief near-white #F4F7FA)", "widget":"color"}'
-    - '// @input vec4 outlineColor = {0.2471,0.8784,1,1} {"hint":"Outline colour (brief clean cyan #3FE0FF)", "widget":"color"}'
-    - '// @input float textHeightCm = 1.5 {"hint":"Text height in cm, the em height (brief 1.5)", "widget":"slider", "min":0.5, "max":4, "step":0.1}'
+    []
