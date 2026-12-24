@@ -1,15 +1,12 @@
 - !<Scene/0a1ccb1a-fe88-4fbb-9883-e3af3c75fd99>
   PackagePath: ""
   objects:
-    - !<own> e4cc465d-cc83-42cf-9600-a1d7f6590e11
     - !<own> 00000000-0000-0065-0000-000000000064
     - !<own> 0005641c-028d-459a-0000-000000014b4d
     - !<own> f5d74682-203a-4970-81ea-9fa7b88c96bb
     - !<own> e2bb77e2-cc54-4aaf-ba48-f406e832e526
     - !<own> 6e3e7963-2c81-4247-bd9a-1ed821e7cf24
     - !<own> 34dc1af3-0abc-486d-9b0a-2ac226abf8d0
-    - !<own> 9f2d7caf-f288-44d0-bb6a-40c62ef6e1f4
-    - !<own> 5d737f2d-0c7b-4ae8-b9f1-27f662ecc65d
   layers: !<Layers/267ee9a7-aff2-4f9d-9a49-f71214747d03>
     userLayers:
       - id: 1
@@ -1135,22 +1132,6 @@
   Components:
     - !<own> 01839965-def6-4894-a78a-fec6762544fa
     - !<own> 21536520-b560-4dca-b9ef-e73e69fc9ad6
-- !<ScriptComponent/292b2314-7bfe-416b-b7db-90d61d072f4c>
-  PrefabRemaps:
-    []
-  Name: AgentInteractScript
-  Enabled: true
-  ScriptAsset: !<reference> 29091811-e792-46be-bfa4-28ddec5f11be
-  ScriptInputsDefault:
-    {}
-  ScriptTypesDefault:
-    {}
-  ScriptInputs:
-    "":
-      {}
-  ScriptTypes:
-    "":
-      {}
 - !<SceneObject/2a683ba8-f133-4871-9c4d-4a71ff0e9bc2>
   PrefabRemaps:
     []
@@ -1888,22 +1869,6 @@
     - !<own> bf2095b6-c6f8-48c8-b840-e0a6cec0dc99
   Components:
     []
-- !<ScriptComponent/596bba3f-fd2f-4de4-91e5-3325e5e7e6e7>
-  PrefabRemaps:
-    []
-  Name: RawprintLeafIndex
-  Enabled: true
-  ScriptAsset: !<reference> 28a659f7-6f19-4611-9c22-889ed9e3e828
-  ScriptInputsDefault:
-    {}
-  ScriptTypesDefault:
-    {}
-  ScriptInputs:
-    "":
-      {}
-  ScriptTypes:
-    "":
-      {}
 - !<SceneObject/59acb78d-9bb5-48a6-99ca-d8cdfb6d7a7a>
   PrefabRemaps:
     []
@@ -1960,21 +1925,6 @@
   ScriptTypes:
     "":
       {}
-- !<SceneObject/5d737f2d-0c7b-4ae8-b9f1-27f662ecc65d>
-  PrefabRemaps:
-    []
-  Name: LeafIndex
-  Enabled: true
-  Layers: 1
-  LocalTransform: !<TransformEntity>
-    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
-    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
-    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
-    HasSegmentScaleCompensation: false
-  Children:
-    []
-  Components:
-    - !<own> 596bba3f-fd2f-4de4-91e5-3325e5e7e6e7
 - !<RenderMeshVisual/5ec6c021-4075-47e9-8ed8-9b91bde2aa6b>
   PrefabRemaps:
     []
@@ -2720,22 +2670,6 @@
     - !<own> 6c1f70d7-86d0-4972-b203-29780f8798e6
   Components:
     []
-- !<ScriptComponent/8729b982-a0ed-49a3-bfd0-400bb465f64f>
-  PrefabRemaps:
-    []
-  Name: ThemeManager
-  Enabled: true
-  ScriptAsset: !<reference> 7ae27bcb-2c1d-4c7a-b5e1-93a8109bd6a2
-  ScriptInputsDefault:
-    _theme: true
-  ScriptTypesDefault:
-    {}
-  ScriptInputs:
-    "":
-      _theme: System3
-  ScriptTypes:
-    "":
-      {}
 - !<SceneObject/879ce45b-bd5e-40ff-a3fe-d821523427e4>
   PrefabRemaps:
     []
@@ -3021,22 +2955,6 @@
     - !<own> 46ea93d6-d161-4453-9064-6ac11e1d6523
   Components:
     []
-- !<SceneObject/9f2d7caf-f288-44d0-bb6a-40c62ef6e1f4>
-  PrefabRemaps:
-    []
-  Name: AiPreviewAgent Handler
-  Enabled: true
-  Layers: 1
-  LocalTransform: !<TransformEntity>
-    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
-    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
-    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
-    HasSegmentScaleCompensation: false
-  Children:
-    []
-  Components:
-    - !<own> a3cb0fda-0377-4e7f-a254-6beada46d405
-    - !<own> 292b2314-7bfe-416b-b7db-90d61d072f4c
 - !<SceneObject/a0c9e55c-8764-428e-9b63-2f228da0bf2a>
   PrefabRemaps:
     []
@@ -3069,22 +2987,6 @@
     - !<own> 74458202-c56c-4b8d-afd0-75ea6b613db8
   Components:
     []
-- !<ScriptComponent/a3cb0fda-0377-4e7f-a254-6beada46d405>
-  PrefabRemaps:
-    []
-  Name: AgentInspectScript
-  Enabled: true
-  ScriptAsset: !<reference> 0b25079c-f5bf-4c6d-96c4-f43b89dfa213
-  ScriptInputsDefault:
-    {}
-  ScriptTypesDefault:
-    {}
-  ScriptInputs:
-    "":
-      {}
-  ScriptTypes:
-    "":
-      {}
 - !<SceneObject/a4b1ce71-4840-4493-bc52-58f3c13933e1>
   PrefabRemaps:
     []
@@ -4453,21 +4355,6 @@
     - !<own> 6a7a67db-5675-49bb-8f31-ba0588e3cffc
   Components:
     []
-- !<SceneObject/e4cc465d-cc83-42cf-9600-a1d7f6590e11>
-  PrefabRemaps:
-    []
-  Name: ThemeManager
-  Enabled: true
-  Layers: 1
-  LocalTransform: !<TransformEntity>
-    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
-    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
-    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
-    HasSegmentScaleCompensation: false
-  Children:
-    []
-  Components:
-    - !<own> 8729b982-a0ed-49a3-bfd0-400bb465f64f
 - !<DeviceTracking/e5553c8a-0b7e-4ef4-92d9-3e1318fb82c1>
   PrefabRemaps:
     []

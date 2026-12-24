@@ -31,4 +31,3 @@ jsconfig.json
 
 # Build tool state and duplicate generator outputs
 .virtual-scene.json
-tempAssetGen/keep/
