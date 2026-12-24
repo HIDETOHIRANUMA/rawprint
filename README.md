@@ -56,7 +56,7 @@ node --test tests/*.test.ts
 
 64 tests, no packages to install (Node 24 runs the TypeScript directly). They cover every rule, the shapes of the prints, how prints bend around handles and mills, and that the layout in the code matches the measurements of the kitchen model.
 
-Nine LEAF scenarios (`tests/leaf/`), one for each done criterion of the brief, drove the Lens in the Lens Studio preview: _result_. Snap's LEAF package is not part of the project, so that it opens without extra permissions. To run the scenarios again, install LEAF and move the folder to `Assets/Tests/Leaf`.
+Nine LEAF scenarios (`tests/leaf/`), one for each done criterion of the brief, drove the Lens in the Lens Studio preview. All nine pass. Snap's LEAF package is not part of the project, so that it opens without extra permissions. To run the scenarios again, install LEAF and move the folder to `Assets/Tests/Leaf`.
 
 ## How the video was made
 
