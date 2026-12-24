@@ -1,0 +1,175 @@
+- !<AssetImportMetadata/e77c13e3-ae7a-48bf-bb03-c76b59da101b>
+  ImportedAssetIds:
+    .hidden/water_ripple: !<reference> 567c3b43-b718-477c-9ef9-21a2d61dfde9
+    2224da45b22c3e63: !<reference> 02c799eb-eac9-4436-94dd-c4d7a18faa38
+    26ba073d67b9d0dd: !<reference> 29de8dba-6197-4b6b-8eab-00fac67c86e8
+    4cef80279ceb7850: !<reference> 0ab3d0f7-5ffd-45ff-8e43-535445a61449
+    50f8821527f29111: !<reference> 10939259-25db-4ccb-94bf-fc41b688b5d0
+    88ab437fd121cc69: !<reference> 9f3fc5d2-988c-4c0e-86b6-68a593867da1
+    8c2c6f3cf8d060fd: !<reference> 11a7ce07-6553-4c04-9c91-6860fb6e840e
+    Materials/water_ripple: !<reference> df4be659-0b23-4bf7-8ae1-adaf8d0cbd64
+    Materials/water_ripple|water_ripple|GraphPassInfo: !<reference> b520802d-222b-45a9-8acc-8f8456eb1580
+    Materials/water_stream: !<reference> d6ba337d-b880-4aed-a991-8394de7dfded
+    Materials/water_stream|water_stream|GraphPassInfo: !<reference> bc62870d-de03-4722-9f8e-5b9fe21eea42
+    Meshes/WaterRipple: !<reference> 704b5173-1a9b-4051-872a-fefa15cb1c2d
+    Meshes/WaterStream: !<reference> 0cfb2f6b-9421-4650-8b35-7845421427a9
+    Scene: !<reference> 4bf427e6-87c7-4cca-ac23-9174add957cb
+    Textures/water_ripple: !<reference> 30b7f61a-f8c9-4aae-9f6e-d4cc91721a24
+    Textures/water_stream: !<reference> 1691a86b-667f-4afd-9b10-7d4ecf05a83d
+    f99371d8067a293e: !<reference> 4b1a4f5f-234f-4905-9491-56abdcfc57a5
+  ImporterName: GltfImporter
+  PrimaryAsset: !<reference> 4bf427e6-87c7-4cca-ac23-9174add957cb
+  PackageType: LegacyPackage
+  LegacyPackagePolicy: CanBeUnpackedTransparent
+  ExtraData:
+    {}
+  AssetDataMap:
+    Scene: !<own> 7635439a-3156-4fc7-801e-b7684078b956
+  DependentFiles:
+    []
+  ImporterSettings: !<GltfImporterSettings>
+    UseLegacyImporter: false
+    WithMaterials: true
+    NamingConvention: ByCategorySanitizeV2
+    PersistentIdGenerationAlgorithm: DescriptorBasedV2
+    AnimationCurveOptimization: true
+    CustomAnimationSamplingRate: 30.000000
+    ImportVertexColor: true
+    ImportTangents: true
+    ImportMorphTargetAnimation: true
+    ConvertMetersToCentimeters: true
+    RegenerateTangents: false
+    OptimizeMesh: true
+  CompressionSettings: !<ComplexCompressionSettings>
+    Presets:
+      None Compression: !<FileCompressionSettings>
+        {}
+      Performance Compression: !<PerformanceCompressionSettings>
+        Level: Medium
+        Mipmap: false
+    ExtensionMappings:
+      mesh: None Compression
+      png: Performance Compression
+    Overrides:
+      {}
+- !<SceneObject/02c799eb-eac9-4436-6b22-3b285e7055c7>
+  PrefabRemaps:
+    []
+  Name: WaterRipple
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 10939259-25db-4ccb-6b40-03be49774a2f
+- !<RenderMeshVisual/0ab3d0f7-5ffd-45ff-71bc-acabba59ebb6>
+  PrefabRemaps:
+    []
+  Name: WaterStream
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    - !<reference> d6ba337d-b880-4aed-a991-8394de7dfded
+  Mesh: !<reference> 0cfb2f6b-9421-4650-8b35-7845421427a9
+  Skin: !<reference> 00000000-0000-0000-0000-000000000000
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}
+- !<RenderMeshVisual/10939259-25db-4ccb-6b40-03be49774a2f>
+  PrefabRemaps:
+    []
+  Name: WaterRipple
+  Enabled: true
+  RenderOrder: 0
+  StretchMode: Stretch
+  VerticalAlignment: Center
+  HorizontalAlignment: Center
+  MeshShadowMode: None
+  ShadowColor: {x: 1.000000, y: 1.000000, z: 1.000000, w: 1.000000}
+  ShadowDensity: 1.000000
+  Materials:
+    - !<reference> df4be659-0b23-4bf7-8ae1-adaf8d0cbd64
+  Mesh: !<reference> 704b5173-1a9b-4051-872a-fefa15cb1c2d
+  Skin: !<reference> 00000000-0000-0000-0000-000000000000
+  BlendShapesEnabled: true
+  BlendNormals: false
+  BlendShapes:
+    {}
+- !<SceneObject/11a7ce07-6553-4c04-636e-979f04917bf1>
+  PrefabRemaps:
+    []
+  Name: Scene0
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> 4b1a4f5f-234f-4905-6b6e-a9542303a85a
+    - !<own> 02c799eb-eac9-4436-6b22-3b285e7055c7
+  Components:
+    []
+- !<SceneObject/29de8dba-6197-4b6b-7154-ff0539837917>
+  PrefabRemaps:
+    []
+  Name: PreviewWater
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 100.000000, y: 100.000000, z: 100.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> 9f3fc5d2-988c-4c0e-7949-975a6c79825e
+  Components:
+    []
+- !<SceneObject/4b1a4f5f-234f-4905-6b6e-a9542303a85a>
+  PrefabRemaps:
+    []
+  Name: WaterStream
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    []
+  Components:
+    - !<own> 0ab3d0f7-5ffd-45ff-71bc-acabba59ebb6
+- !<ObjectPrefabAssetData/7635439a-3156-4fc7-801e-b7684078b956>
+  Prototype: !<ObjectOwner/2eded679-209d-42ba-b7db-3aab75c9c2f3>
+    PackagePath: ""
+    objects:
+      - !<own> 29de8dba-6197-4b6b-7154-ff0539837917
+- !<SceneObject/9f3fc5d2-988c-4c0e-7949-975a6c79825e>
+  PrefabRemaps:
+    []
+  Name: Scenes
+  Enabled: true
+  Layers: 1
+  LocalTransform: !<TransformEntity>
+    Position: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Rotation: {x: 0.000000, y: 0.000000, z: 0.000000}
+    Scale: {x: 1.000000, y: 1.000000, z: 1.000000}
+    HasSegmentScaleCompensation: false
+  Children:
+    - !<own> 11a7ce07-6553-4c04-636e-979f04917bf1
+  Components:
+    []
