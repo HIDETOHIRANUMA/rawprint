@@ -309,13 +309,16 @@ export class RawprintPreviewTouchSource extends BaseScriptComponent implements R
     return !!t && !!t.parts && t.parts.length > 0;
   }
 
-  /** The interactor's current ray hit, copied out of its live vectors. */
+  /**
+   * The interactor's current hit, copied out of its live vectors. How it is targeting comes from the
+   * interactor itself: the mouse can reach everything, so its hits carry every mode at once, Direct too.
+   */
   private hitOf(ix: IKInteractor | null): HitCopy | null {
     const info = ix ? ix.targetHitInfo : null;
-    if (!info || !info.hit || !info.hit.position) return null;
+    if (!ix || !info || !info.hit || !info.hit.position) return null;
     const raw = info.hit.normal;
     const normal = raw ? copyVec(raw) : upVec();
-    const nearField = (info.targetMode & TargetingMode.Direct) !== 0 || !usableNormal(raw);
+    const nearField = (ix.activeTargetingMode & TargetingMode.Direct) !== 0 || !usableNormal(raw);
     const collider = info.hit.collider && !isNull(info.hit.collider) ? info.hit.collider : null;
     return { interactable: info.interactable, point: copyVec(info.hit.position), normal: normal, nearField: nearField, collider: collider };
   }
